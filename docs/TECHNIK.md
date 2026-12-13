@@ -1,6 +1,6 @@
 # LocalScribe – Technische Dokumentation
 
-Stand: Version 2.2.0. Für Betrieb, IT und alle, die den Code lesen oder prüfen wollen. Die Bedienung steht im
+Stand: Version 2.3.1. Für Betrieb, IT und alle, die den Code lesen oder prüfen wollen. Die Bedienung steht im
 [Handbuch](LocalScribe-Handbuch.pdf), die Messwerte mit Methode in [`werkzeug/messen/ERGEBNIS.md`](../werkzeug/messen/ERGEBNIS.md).
 
 ## 1. Was die App ist
@@ -145,11 +145,12 @@ Gepackt mit PyInstaller zu einem Ordner mit `LocalScribe.exe`; `build.ps1` strei
 
 | Modul | Aufgabe |
 |---|---|
-| `run.pyw` | Start; ein Absturz beim Start landet in `absturz.log` |
+| `run.pyw` | Start; ein Absturz beim Start landet in `absturz.log`. Mit `--stumm-waechter` startet nur der Wächter für „Andere Töne stumm“ (Abschnitt 5) |
 | `diktat/app.py` | Ablauf: Tastenkürzel, Aufnahme, Erkennung, Nachbearbeitung, Einfügen |
 | `diktat/engine.py` | Mikrofon, Pausenerkennung, Laden und Aufruf des Sprachmodells, regelbasierte Nachbearbeitung |
 | `diktat/beam.py` | Dekodieren mit mehreren Lesarten und Wortschatz-Bonus |
-| `diktat/wortschatz.py` | Wortschatz dafür: Kernliste, eigene Begriffe, gelernte Fachwörter |
+| `diktat/wortschatz.py` | Wortschatz dafür: Kernliste, Grundwortschatz, eigene Begriffe, gelernte Fachwörter |
+| `diktat/alltag.py` | Grundwortschatz außerhalb der Medizin-Kernliste (`grundwortschatz.json`, 635 Begriffe): Bonus beim Dekodieren, feste Schreibweise in der Nachbearbeitung |
 | `diktat/fach.py` | Fachbegriffe am Klang reparieren (Lexikon mit 39.600 Begriffen, Wirkstoffendungen) |
 | `diktat/training.py` | Stimmtraining: Übungs- und Prüfsätze je Fachrichtung, Lernen aus vorgelesenen Sätzen und aus Aufnahmen mit Transkript, Wortfehler einer Messung |
 | `werkzeug/lesetexte/` | Quelltexte der Übungssätze je Fachrichtung und `bauen.py`, das sie prüft, ordnet und `diktat/lesetexte.json` schreibt |
@@ -163,6 +164,8 @@ Gepackt mit PyInstaller zu einem Ordner mit `LocalScribe.exe`; `build.ps1` strei
 | `diktat/schutz.py` | Namen, Daten, Orte, Nummern ersetzen, bevor Text an einen fremden Server geht |
 | `diktat/handy.py` | Handy als Mikrofon: HTTPS-Seite im eigenen Netz |
 | `diktat/winio.py` | Windows: globale Tasten, Einfügen, Zielfenster, Autostart |
+| `diktat/nachlernen.py` | Aus Verbesserungen lernen: liest nach einem Diktat das Feld mit dem Cursor über die Bedienungshilfen von Windows und merkt sich berichtigte Wörter |
+| `diktat/stille.py` | Andere Töne stumm, solange aufgenommen wird: Audiositzungen von Windows, Wächterprozess gegen Absturz |
 | `diktat/hub.py`, `ui.py` | Fenster, Statusleiste, Tray-Symbol, Verlauf. Vier Seiten: Verlauf, Aufnahme, Wortschatz, Einstellungen; alle Blöcke einer Seite enden an derselben Kante, der Rollbalken steht in einem Streifen daneben (`Page.GUTTER`). `hub.Check` ist ein Ankreuzfeld, dessen Text umbricht; `tests/test_fenster.py` prüft, dass keine Seite breiter ist als ihr Fenster (1000 × 680 und 860 × 560) |
 | `diktat/config.py` | Einstellungen und Ablageorte |
 
@@ -182,7 +185,7 @@ Gepackt mit PyInstaller zu einem Ordner mit `LocalScribe.exe`; `build.ps1` strei
    kein ganzer Begriff dasteht. Liefert die Suche deutlich weniger Wörter als das einfache Dekodieren, gilt das
    einfache. Abschaltbar mit `"beam": 0`.
 5. **Nachbearbeitung** ohne Sprachmodell (`engine.postprocess`): persönliches Wörterbuch, Basiswörterbuch bekannter
-   Fehlschreibungen, Reparatur am Klang gegen das Fachlexikon (`fach.correct`), diktierte Satzzeichen, Leerzeichen.
+   Fehlschreibungen, feste Schreibweise für den Grundwortschatz (`alltag.correct`), Reparatur am Klang gegen das Fachlexikon (`fach.correct`), diktierte Satzzeichen, Leerzeichen.
 6. **Optional**: Fachkorrektur oder Umformulieren durch ein Sprachmodell (siehe 8). Ab Werk aus.
 7. **Einfügen** über die Zwischenablage in das aktive oder das gemerkte Zielfenster; die vorherige Zwischenablage
    wird wiederhergestellt, der Eintrag ist vom Windows-Zwischenablageverlauf ausgenommen.
@@ -196,6 +199,30 @@ fällt; wer unter drei Sekunden oder zwei Prozent der Redezeit bleibt, zählt ni
 Zeitpunkt; das Wort bekommt den Sprecher der Zeitleiste. So kann der Wechsel mitten in einer Äußerung liegen. Liegt
 ein Wechsel höchstens zwei Wörter neben einem Satzende, rückt er dorthin. Das
 ist der Aufbau von pyannote.audio 3.1, aber ohne PyTorch. Im Speicher liegt nie mehr als ein Fenster Ton.
+
+**Grundwortschatz (seit 2.3.1)** (`alltag.py`, `grundwortschatz.json`): 635 von Hand gewählte Begriffe außerhalb der
+Medizin-Kernliste in vier Gruppen: IT und KI (178), Büro und Besprechung (115), Krankenhaus und Verwaltung (157) und
+Klinik außerhalb der Kernliste (185: Notaufnahme, Chirurgie, Neurologie, Anästhesie, Psychiatrie, Radiologie), dazu
+105 bekannte Fehlschreibungen. Sie wirken an drei Stellen: Beim Dekodieren bekommen sie denselben Bonus wie die
+Kernliste; die Klangsuche des Fachlexikons lässt sie in Ruhe; in der Nachbearbeitung bekommen sie ihre feste
+Schreibweise (Fehlschreibungen und auseinander Geschriebenes, Groß- und Kleinschreibung wie bei GitHub, und unbekannte
+Wörter ab fünf Buchstaben, die genauso klingen wie genau ein Begriff). Die Liste bleibt klein: Ein großes allgemeines
+Lexikon verschlechtert das Dekodieren (`ERGEBNIS.md`). Geändert wird sie nur über
+`werkzeug/woerterbuch/grundwortschatz.py` und danach mit `werkzeug/messen/alltag/` gegengemessen.
+
+**Andere Töne stumm (seit 2.3.1)** (`stille.py`, Einstellung `mute_others`, ab Werk aus): Windows führt für jedes
+Programm, das Ton ausgibt, eine Audiositzung mit eigenem Stummschalter; es sind dieselben Schalter wie im
+Lautstärkemixer. Beginnt eine Aufnahme (Diktat per Taste oder Seite Aufnahme), schaltet LocalScribe auf jedem
+Wiedergabegerät jede Sitzung stumm, die nicht schon stumm ist und nicht zu LocalScribe gehört; Sitzungen, die während
+der Aufnahme dazukommen, ebenso. Nach dem Stopp hebt es genau diese Stummschaltungen wieder auf. Die Lautstärke wird
+nicht verändert, die eigenen Töne laufen weiter. Gegen Absturz und Abbruch steht jede Sitzung in `stumm.json`, bevor
+sie stumm wird, und ein Wächterprozess wartet auf das Ende von LocalScribe: dieselbe `LocalScribe.exe` mit
+`--stumm-waechter`, ohne Fenster, ohne Qt und ohne Sprachmodell. Er startet mit der ersten Stummschaltung, hebt nach
+dem Ende von LocalScribe auf, was in der Datei steht, und endet dann. Im Task-Manager erscheint er als zweiter
+Prozess `LocalScribe.exe`. Der nächste Start räumt ebenso auf. Ist ein Programm beim Aufräumen schon beendet, bleibt
+sein Eintrag zwei Tage stehen und wird aufgehoben, sobald es wieder Ton ausgibt, denn Windows merkt sich die
+Stummschaltung je Programm. Verwendet werden nur die Core-Audio-Schnittstellen von Windows
+(`IAudioSessionManager2`, `ISimpleAudioVolume`), kein Treiber und keine Adminrechte.
 
 Geschwindigkeit (i7-13700KF, 45 Sekunden Diktat): rund 2 Sekunden mit Wortschatz, 1,4 Sekunden ohne. Wichtig dafür
 ist `session.intra_op.allow_spinning = 0` für beide ONNX-Sitzungen; sonst bremsen sich die Rechen-Threads von
@@ -213,9 +240,31 @@ Nichts davon verändert das Sprachmodell; gelernt wird in Wörterbuch und Wortsc
 | Stimmtraining, eigene Texte | Fachwörter aus Briefen oder Befunden (docx, odt, txt, rtf, html) |
 | Wörterbuch, Wort einsprechen und Einträge „(am Klang)“ | einzelne Begriffe von Hand |
 | Aus Korrektur lernen | Verhörer aus dem berichtigten letzten Diktat |
+| Verbesserungen im eingefügten Text (seit 2.3.1) | berichtigte Wörter, die ähnlich klingen wie das Erkannte (`learn_edits`): Fehlschreibung ins Wörterbuch, neuer Begriff in den Wortschatz, echtes Wort statt eines anderen als Berichtigung für die Fachkorrektur |
 
 In den Wortschatz kommen nur einzelne Wörter, die im mitgelieferten Lexikon stehen, höchstens 4.000. Sätze und
 Namen von Patienten können so nicht hineingeraten. Tondateien werden beim Lernen nur gelesen.
+
+**Aus Verbesserungen lernen (seit 2.3.1)** (`nachlernen.py`, Einstellung `learn_edits`, ab Werk an). Nach einem
+Diktat per Taste ohne Prompt liest LocalScribe das Feld, in dem der Cursor steht, über die Bedienungshilfen von
+Windows (UI Automation: Textmuster, sonst Wertmuster), sucht darin den eben eingefügten Text und sieht 90 Sekunden
+lang alle anderthalb Sekunden nach, ob sich diese Stelle geändert hat; das nächste Diktat beendet die Beobachtung.
+Steht eine Änderung drei Sekunden still, wird sie mit dem Eingefügten verglichen. Gelernt wird nur ein Wort, das
+ähnlich klingt wie das, was dastand (`training.learn`, hier strenger, weil niemand gefragt wird): Umformulieren,
+Ergänzen, Löschen und bloßes Beugen lehren nichts, und mehr als vier Berichtigungen in einem Diktat gelten als
+Umschreiben. Eingetragen wird in die persönlichen Einstellungen, mit gewähltem Profil ins Profil: eine
+Fehlschreibung ins Wörterbuch, ein neuer Begriff in den eigenen Wortschatz, ein echtes Wort statt eines anderen als
+Berichtigung für die Fachkorrektur. Eine Meldung am rechten Bildschirmrand nennt das Gelernte acht Sekunden lang;
+„Rückgängig“ nimmt genau diese Einträge wieder heraus. Die Meldung nimmt nie den Fokus.
+
+Was dabei nicht geschieht: Der gelesene Text wird nicht gespeichert, nicht protokolliert und verlässt den Rechner
+nicht; er liegt nur für den Vergleich im Arbeitsspeicher, höchstens 60.000 Zeichen je Feld. Kennwortfelder und die
+eigenen Fenster werden nicht gelesen. Ein Wort, das die Namenserkennung für einen Namen hält, wird nicht gelernt;
+ist deren Erkennungsmodell noch nicht geladen, gelten nur die Regeln, und ein Name ohne Anrede kann durchrutschen.
+Findet sich der eingefügte Text im Feld nicht wieder (Programm ohne Bedienungshilfen, sehr langes Dokument), wird
+nichts beobachtet. Es entsteht keine Netzwerkverbindung. Geprüft ist das Lesen mit Word und dem Editor von
+Windows (`RichEdit`); Browser, Mailprogramme und Krankenhausinformationssysteme sind nicht geprüft. Für eine
+zentrale Vorgabe: `"learn_edits": false` in `config.json`.
 
 **Übungssätze (seit 1.6.0).** `diktat/lesetexte.json` entsteht aus `werkzeug/lesetexte/*.txt`: je Fachrichtung
 eine Datei, jede Zeile ein Satz in Sprechform (Zahlen als Wörter) mit einer Art davor: `A|` Ärztin oder Arzt diktiert
@@ -288,6 +337,7 @@ zuletzt `%TEMP%` aus (`config._dir`).
 | `aufnahmen\` | Sicherung einer laufenden langen Aufnahme; wird gelöscht, sobald der Text fertig ist |
 | `aufnahme.sqlite` | Aufnahmen der Seite Aufnahme: Transkript, Ergebnisse der Prompts und der Übergabe als Text, mit Papierkorb |
 | `visite.sqlite` | bis 2.1.3 die Fälle der Seite Übergabe. 2.2.0 übernimmt sie einmal nach `aufnahme.sqlite`; die Datei bleibt liegen und trägt danach den Vermerk `uebernommen` |
+| `stumm.json` | nur mit „Andere Töne stumm“: welche Programme LocalScribe gerade stumm geschaltet hat, damit das nach einem Absturz wieder aufgehoben wird. Kein Ton, kein Text. |
 | `training\` | vorgelesene Übungssätze des Stimmtrainings als Ton mit Text (`index.jsonl`), Prüfsätze in `pruef\`; nie Diktate |
 
 Der Schlüssel für ein Sprachmodell-Konto liegt in der Windows-Anmeldeinformationsverwaltung (`keyring`), nicht in
@@ -352,6 +402,8 @@ zufälligen Schlüssel aus dem QR-Code. Ab Werk aus.
 | `handover_ack` | der einmalige Hinweis „Experimentell, kein Medizinprodukt“ vor der ersten Übergabe ist bestätigt (`hub.VisitPage._ack`) | aus |
 | `menu_hidden` | abgewählt in den Einstellungen, Reiter Prompts: die Menüpunkte `Verlauf` und `Wortschatz` und die Auswahl `Übergabe` auf der Seite Aufnahme | leer |
 | `spoken_punctuation` | „Punkt“, „Komma“, „neue Zeile“ als Zeichen schreiben | aus |
+| `mute_others` | andere Töne am PC stumm schalten, solange aufgenommen wird (Abschnitt 5). Einstellbar unter Einstellungen, Allgemein | aus |
+| `learn_edits` | aus Verbesserungen im eingefügten Text lernen; liest dafür nach einem Diktat das Feld mit dem Cursor (Abschnitt 6). Einstellbar unter Einstellungen, Allgemein | an |
 | `llm`, `llm_fix` | Sprachmodell-Server und Fachkorrektur. Die Fachkorrektur nimmt bei OpenRouter und Noirdoc das schnelle Modell aus `llm.QUICK`, sonst das gewählte. Sie fragt nur an, wenn der Text ein unbekanntes Wort, eine eigene Berichtigung oder Fachsprache enthält (`korrektor.clinical`): Alltagstext wie eine Mail geht nicht hinaus und wartet nicht. Beim Start lädt `korrektor.warm` im Hintergrund Lexikon und Namenserkennung, damit das erste Diktat nicht darauf wartet. Den API-Schlüssel liest `llm.get_key` je Programmlauf einmal aus dem Schlüsselspeicher | aus |
 | `llm_profiles`, `llm_models` | gespeicherte Anbieter (Name, Adresse, Modell; der Schlüssel liegt im Windows-Schlüsselspeicher) und eigene Modellnamen je Server. Die kurze Liste je Anbieter steht in `llm.PICKS`, das erste ist die Vorgabe | leer |
 | `prompts` | Prompts an das Sprachmodell: Name, Anweisung, Taste, `record` (Knopf auf der Seite Aufnahme), `list` (in der Auswahlliste „Meine Prompts“; ohne Angabe alles, was kein Knopf ist) und `pin` (eigener Menüpunkt links; nach dem Stopp läuft der Prompt von selbst). Das Zeichen neben „Eigener Prompt“ formuliert eine kurze Eingabe mit `config.SPARK` und dem schnellen Modell des Anbieters aus; das Sprachmodell sieht dazu Eingabe und Anfang des Transkripts nach dem Schutz. Mitgeliefert: Glätten, E-Mail, Stichpunkte, Arztbrief, Zusammenfassung, Meeting-Protokoll, Visite (SOAP), Pflegebericht. Visite, Arztbrief und Pflegebericht sind für die Akte eines Krankenhauses geschrieben (`config.SOAP`, `LETTER`, `NURSING`): immer ein Eintrag, nur Gesagtes, genannte Verneinungen bleiben; am Ende nennen sie in Zeilen, die mit `config.NOTES` beginnen („Nicht diktiert:“, „Zusätzlich dokumentieren:“), was im Diktat gefehlt hat. `llm.split` trennt diese Hinweise ab: Die Seite Aufnahme zeigt sie unter dem Ergebnis, kopiert und eingefügt wird nur der Eintrag. Beim Wechsel auf 2.1.0 ersetzt `config._prompts_v9` die Texte ab Werk, die nie geändert wurden (Prüfsummen in `OLD_V9`); eigene Texte bleiben. Im Reiter Prompts formuliert das Zeichen neben der Anweisung Stichworte aus oder verbessert einen Prompt (`config.POLISH`, eingestelltes Modell; hinaus gehen Name und Anweisung nach dem Schutz). Beim Wechsel auf 1.7.1 kommen die zwei neuen einmal dazu; die Zeile der Aufnahme wird nur umgestellt, wenn sie noch der Vorgabe entsprach (`config._prompts_v8`) | Aufnahme zeigt Visite, Meeting-Protokoll, Arztbrief, Pflegebericht |
@@ -379,6 +431,7 @@ Prüfen:
 | `tests/test_woerterbuch.py` | Fachlexikon: was repariert wird und was unangetastet bleiben muss |
 | `tests/test_flow.py` | Ablauf mit Oberfläche: Diktat, Einfügen, Verlauf, Nachbearbeitung |
 | `tests/test_download.py`, `test_long.py`, `test_llm.py`, `test_hotkey.py` | Modell-Download, lange Aufnahmen, Sprachmodell-Anbindung, Tasten |
+| `tests/test_stille.py`, `test_alltag.py`, `test_lernen.py` | Stummschalten und Aufheben, auch nach hartem Abbruch; Grundwortschatz; Lernen aus Verbesserungen |
 | `LocalScribe.exe --selftest <wav>` | die gepackte App erkennt eine Datei und meldet Dauer und Text |
 
 Messwerkzeuge liegen in `werkzeug/messen` (Wortfehlerrate an eigenen Diktaten, Corti Med-Dictate, GraSCCo,
@@ -395,6 +448,7 @@ Wortfehlerrate nach der Nachbearbeitung, ohne Sprachmodell-Korrektur. Methode, E
 | fünf eigene ärztliche Diktate (412 Wörter, ein Sprecher) | 8,3 % | Drei Cloud-Dienste für ärztliche Dokumentation: 8,3 %, 9,7 %, 9,7 %. Lokal: Whisper Large v3 Turbo Deutsch mit Wortliste 14,1 %, VibeVoice 16,3 % |
 | Corti Med-Dictate, neun echte Diktate, 33 Minuten | 15,4 % mit Kernliste; 11,1 % mit dem Wortschatz aus den eigenen Texten | 16,6 % ohne Wortschatz beim Dekodieren |
 | dieselben mit Fachkorrektur durch ein Sprachmodell (älterer Stand, ohne Wortschatz beim Dekodieren) | 7,5 % und 13,7 % | – |
+| 60 erfundene Sätze aus Büro, Verwaltung, IT und Klinik, vier künstliche Stimmen (seit 2.3.1) | 7,1 % mit Grundwortschatz | 12,5 % ohne |
 
 | Weitere Größen | Wert |
 |---|---|
@@ -410,6 +464,10 @@ Modellgröße: Der Encoder mit 8 Bit je Kanal hat 841 MB. Geprüft und verworfen
 ## 12. Bekannte Grenzen
 
 - Der Wortschatz-Bonus hilft nur für Wörter, die im Wortschatz stehen. Am ersten Tag ist das die Kernliste.
+- Aus Verbesserungen lernt LocalScribe nur in Programmen, die ihren Text den Bedienungshilfen von Windows zeigen.
+  Geprüft sind Word und der Editor von Windows.
+- Abkürzungen aus einzelnen Buchstaben (GOÄ, NIHSS) und gleich klingende echte Wörter erkennt auch der
+  Grundwortschatz schlecht.
 - Die Programmdatei ist nicht signiert; SmartScreen warnt beim ersten Start.
 - Nur Windows. Keine Anbindung an ein Krankenhausinformationssystem; der Text wird wie getippt eingefügt.
 - Dialekt, laute Umgebung und mehrere gleichzeitig Sprechende sind nicht gemessen.

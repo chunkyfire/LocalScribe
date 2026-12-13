@@ -1,3 +1,27 @@
+## LocalScribe 2.3.1
+
+- **LocalScribe lernt aus deinen Verbesserungen.** Berichtigst du im eingefügten Text ein Wort, das falsch erkannt
+  wurde, merkt LocalScribe es sich: als Eintrag im Wörterbuch, als Begriff im Wortschatz oder als Berichtigung für
+  die Fachkorrektur. Rechts unten steht dann kurz „Gelernt: Pantoprasol → Pantoprazol“ mit „Rückgängig“; später
+  löschst du den Eintrag unter Wortschatz, Wörterbuch. Gelernt wird nur ein Wort, das ähnlich klingt wie das, was
+  dastand: Umformulieren, Ergänzen und Löschen lehren nichts. Dafür liest LocalScribe nach einem Diktat per Taste
+  anderthalb Minuten lang das Feld, in dem der Cursor steht, über die Bedienungshilfen von Windows. Der gelesene
+  Text wird nicht gespeichert, nicht protokolliert und verlässt den Rechner nicht. Kennwortfelder werden nicht
+  gelesen, Namen nicht gelernt. Ab Werk an; abschalten unter Einstellungen, Allgemein, „Aus meinen Verbesserungen
+  lernen“. Geprüft mit Word und dem Editor von Windows; Programme, die ihren Text den Bedienungshilfen nicht
+  zeigen, lehren nichts.
+- **Andere Töne sind stumm, solange du aufnimmst.** Läuft beim Diktieren ein Video oder Musik, schaltet
+  LocalScribe die anderen Programme für die Dauer der Aufnahme stumm und danach wieder laut, auch nach einem
+  Abbruch oder Absturz. Die Töne von LocalScribe bleiben hörbar, die Lautstärke bleibt, wie sie ist. Gilt für
+  Diktate per Taste und die Seite Aufnahme. Ab Werk aus; einschalten unter Einstellungen, Allgemein, „Andere Töne
+  am PC stumm schalten, solange aufgenommen wird“.
+- **Grundwortschatz für Büro, Verwaltung, IT und KI.** 635 Begriffe außerhalb der Medizin-Kernliste: Büro und
+  Besprechung, Krankenhaus und Verwaltung, Software und KI, dazu klinische Begriffe aus Notaufnahme, Chirurgie,
+  Neurologie, Anästhesie, Psychiatrie und Radiologie. Sie werden beim Erkennen bevorzugt und bekommen ihre feste
+  Schreibweise, etwa GitHub, SharePoint oder Ollama. An 60 erfundenen Sätzen mit vier künstlichen Stimmen sank die
+  Wortfehlerrate von 12,5 auf 7,1 %; ärztliche Diktate bleiben unverändert (15,2 und 15,0 % an neun Diktaten).
+  Abkürzungen aus einzelnen Buchstaben bleiben schwach.
+
 ## LocalScribe 2.2.0
 
 - **Übergabe gehört jetzt zur Seite Aufnahme.** Die eigene Seite entfällt. Unter dem Transkript steht bei den Prompts

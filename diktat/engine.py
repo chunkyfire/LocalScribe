@@ -10,7 +10,7 @@ import numpy as np
 import sounddevice as sd
 from pathlib import Path
 
-from . import config, fach
+from . import alltag, config, fach
 
 from .vad import FRAME, Vad
 
@@ -602,6 +602,8 @@ def base_dictionary() -> dict:
                     _base[wrong] = right
         except Exception:
             log.exception("Basiswörterbuch nicht lesbar")
+        from . import alltag
+        _base.update(alltag.variants())          # Büro, IT, Verwaltung: Fehlschreibungen und auseinander Geschriebenes
     return _base
 
 
@@ -621,7 +623,7 @@ def apply_base(text: str) -> str:
                 end, i = words[i + 1].end(), i + 1
         right = right or base.get(m.group().lower())
         if right:
-            if right[0].islower() and m.group()[0].isupper():
+            if right[0].islower() and m.group()[0].isupper() and right[1:] == right[1:].lower():
                 right = right[0].upper() + right[1:]       # Satzanfang bleibt groß
             out.append(text[pos:m.start()] + right)
             pos = end
@@ -692,7 +694,7 @@ def postprocess(text: str, cfg: dict) -> str:
         text = re.sub(_phrase(wrong), lambda m, r=right: r, text, flags=re.IGNORECASE)
     if cfg.get("base_dictionary", True) and cfg.get("model_choice", "de") in config.GERMAN:
         # erst die bekannten Fehlschreibungen, dann alles, was wie ein Fachbegriff klingt
-        text = tidy(fach.correct(apply_base(text), vocabulary=cfg.get("vocabulary")))
+        text = tidy(alltag.correct(fach.correct(apply_base(text), vocabulary=cfg.get("vocabulary"))))
     if cfg.get("spoken_punctuation"):
         text = spoken(text)
     for key, snippet in (cfg.get("snippets") or {}).items():

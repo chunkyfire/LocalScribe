@@ -600,3 +600,37 @@ Arztbrief-Sätzen entfielen 90 Anfragen, von 359 Aufnahmen in Laiensprache 201; 
 Ersetzungen ging verloren. 20 Alltagssätze (Mail, Notiz, Einkaufsliste) lösen keine Anfrage mehr aus.
 
 Ein neueres deutsches Modell als das eingebaute gab es zum Stand 24.11.2026 nicht.
+
+## Grundwortschatz für Büro, Verwaltung, IT und KI (Probestand 2.3.0): eingebaut
+
+Anlass: Wörter wie GitHub, Supabase, SharePoint oder Kick-off schrieb die App nach Gehör; die Kernliste (820 Begriffe)
+ist rein klinisch und stammt überwiegend aus Innerer Medizin, Nephrologie, Kardiologie und Onkologie. Neu ist
+`diktat/grundwortschatz.json` (635 Begriffe in vier Gruppen: IT und KI, Büro und Besprechung, Krankenhaus und
+Verwaltung, Klinik außerhalb der Kernliste; dazu 105 Fehlschreibungen), gebaut mit
+`werkzeug/woerterbuch/grundwortschatz.py`. Die Begriffe bekommen beim Dekodieren den Bonus der Kernliste und in der
+Nachbearbeitung ihre feste Schreibweise (`diktat/alltag.py`).
+
+Gemessen mit `werkzeug/messen/alltag/` an 60 erfundenen Sätzen (16 IT und KI, 12 Büro, 12 Klinikverwaltung,
+12 Klinik, 8 Kontrollsätze ohne Zielbegriff), jeder von vier künstlichen Stimmen gesprochen (Windows-Stimme und drei
+freie Piper-Stimmen), 171 Zielbegriffe je Stimme:
+
+| | Wortfehlerrate | Zielbegriffe richtig geschrieben |
+|---|---|---|
+| bisher (Kernliste) | 12,0 % | 474 von 684 (69 %) |
+| nur neue Nachbearbeitung | 10,6 % | 508 von 684 (74 %) |
+| Bonus beim Dekodieren und Nachbearbeitung | 6,4 % | 574 von 684 (84 %) |
+
+Je Gruppe (Wortfehlerrate bisher → neu): IT und KI 9,9 → 4,9 %, Büro 9,8 → 5,5 %, Klinikverwaltung 11,3 → 4,7 %,
+Klinik 27,3 → 15,5 %, Kontrollsätze 1,9 → 1,9 %. Die neun Corti-Diktate (echte Stimmen, `wortschatz_corti.py … kern`)
+bleiben gleich: 15,18 → 14,99 % nach der Nachbearbeitung, Fachbegriffe 68,0 → 68,6 %. Dekodieren dauert gleich lang.
+
+Die Tabelle dekodiert die Encoder-Ausgaben direkt (`mess.py`). Über den Weg der App beim Diktat per Taste
+(`app_pfad.py`, `Transcriber.transcribe` mit Nachbearbeitung): 12,5 → 7,1 %, Zielbegriffe 466 → 563 von 684 (68 → 82 %),
+Kontrollsätze 1,9 → 1,9 %.
+
+Einschränkungen: Die Sätze und die Liste stammen aus derselben Hand, der Gewinn gilt für Begriffe, die in der Liste
+stehen. Die künstlichen Stimmen sprechen englische Wörter deutsch aus; an echten Stimmen ist nicht gemessen. Was
+weiter fehlt: Abkürzungen aus Buchstaben (GOÄ, NIHSS, DRG) und zwei echte Wörter, die gleich klingen (Cloud/Claude);
+das klärt nur der Zusammenhang. Die Regel von oben gilt weiter: Eine große allgemeine Liste schadet, deshalb bleibt
+diese klein und von Hand gewählt; die Fachwörter eines einzelnen Arztes kommen aus seinen eigenen Texten und
+Berichtigungen.

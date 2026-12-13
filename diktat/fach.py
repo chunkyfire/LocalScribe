@@ -252,6 +252,8 @@ def load():
             for t in raw.get("kern", []):
                 keys[key(t.lower())] = t
             _kern.update(raw.get("kern", []))
+            from . import alltag
+            protected |= alltag.words()         # Begriffe des Grundwortschatzes: keine Klangsuche darüber
         except Exception:
             log.exception("Fachlexikon nicht lesbar")
         _data = (terms, protected, keys, eszett)

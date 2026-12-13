@@ -243,6 +243,8 @@ DEFAULTS = {
     "threads": 0,
     "microphone": None,
     "sounds": True,
+    "mute_others": False,         # andere Töne am PC stumm, solange aufgenommen wird (stille.py)
+    "learn_edits": True,          # aus Verbesserungen im eingefügten Text lernen (nachlernen.py); ab Werk an (Cem, 13.12.2026)
     "restore_clipboard": True,
     "trailing_space": True,
     "spoken_punctuation": False,  # „Punkt“, „Komma“, „Doppelpunkt“, „neue Zeile“ als Satzzeichen schreiben
@@ -496,7 +498,7 @@ PROFILES = "profile"
 PROFILE_FILE = "profil.json"
 COPIES = "profil-kopie"       # letzte Kopie je Profil auf diesem Rechner, falls der Programmordner gerade fehlt
 PERSONAL = ("dictionary", "snippets", "vocabulary", "learned", "corrections", "commands", "prompts",
-            "spoken_punctuation", "base_dictionary", "learn_terms", "sounds",
+            "spoken_punctuation", "base_dictionary", "learn_terms", "learn_edits", "sounds",
             "hotkey_hold", "hotkey_lock", "hotkey_paste_last", "hotkey_target", "hotkey_next_field",
             "field", "training_done", "training_scores", "handover_frame", "visite_prompt")
 ACTIVE = ""                   # Name des gewählten Profils; leer = die Daten dieses Rechners

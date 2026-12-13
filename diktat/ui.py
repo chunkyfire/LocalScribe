@@ -187,6 +187,87 @@ class Overlay(QtWidgets.QWidget):
                 p.drawRoundedRect(QtCore.QRectF(track.left(), track.top(), track.width() * self.progress, 3), 1.5, 1.5)
 
 
+class Toast(QtWidgets.QWidget):
+    """Kleine Meldung am rechten Bildschirmrand: „Gelernt: X → Y“ mit „Rückgängig“. Nimmt nie den Fokus."""
+    undone = QtCore.Signal()
+    W, PAD, ROW = 340, 16, 22
+
+    def __init__(self):
+        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setCursor(Qt.ArrowCursor)
+        self.lines, self.state, self.button = [], "", QtCore.QRectF()
+        self.timer = QTimer(self, singleShot=True, timeout=self.hide)
+
+    def tell(self, pairs, ms=8000):
+        """pairs: Liste (vorher, jetzt)."""
+        self.lines = [f"{a} → {b}" for a, b in pairs[:3]]
+        if len(pairs) > 3:
+            self.lines.append(f"und {len(pairs) - 3} weitere")
+        self.state = "learned"
+        self._show(ms)
+
+    def note(self, text, ms=1800):
+        self.lines, self.state = [text], "note"
+        self._show(ms)
+
+    def _show(self, ms):
+        self.resize(self.W, self.PAD * 2 + 18 + self.ROW * len(self.lines) + (34 if self.state == "learned" else 0))
+        g = QtGui.QGuiApplication.primaryScreen().availableGeometry()
+        self.move(g.right() - self.width() - 18, g.bottom() - self.height() - 18)
+        self.show()
+        self.update()
+        self.timer.start(ms)
+
+    def enterEvent(self, _):
+        self.timer.stop()
+
+    def leaveEvent(self, _):
+        self.timer.start(2500)
+
+    def mousePressEvent(self, e):
+        if self.state == "learned" and self.button.contains(e.position()):
+            self.undone.emit()
+        else:
+            self.hide()
+
+    def paintEvent(self, _):
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        r = QtCore.QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        p.setPen(QtGui.QPen(EDGE, 1))
+        p.setBrush(INK)
+        p.drawRoundedRect(r, 14, 14)
+        small = QtGui.QFont("Segoe UI", 8)
+        small.setWeight(QtGui.QFont.DemiBold)
+        small.setLetterSpacing(QtGui.QFont.AbsoluteSpacing, 1.2)
+        p.setFont(small)
+        p.setPen(ACCENT)
+        p.drawText(QtCore.QRectF(self.PAD, self.PAD - 2, r.width() - 2 * self.PAD, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                   "GELERNT" if self.state == "learned" else "LOCALSCRIBE")
+        font = QtGui.QFont("Segoe UI", 10)
+        p.setFont(font)
+        p.setPen(QtGui.QColor(232, 232, 232))
+        y = self.PAD + 18
+        for line in self.lines:
+            text = p.fontMetrics().elidedText(line, Qt.ElideMiddle, int(r.width() - 2 * self.PAD))
+            p.drawText(QtCore.QRectF(self.PAD, y, r.width() - 2 * self.PAD, self.ROW), Qt.AlignLeft | Qt.AlignVCenter, text)
+            y += self.ROW
+        if self.state == "learned":
+            label = "Rückgängig"
+            bold = QtGui.QFont("Segoe UI", 9)
+            bold.setWeight(QtGui.QFont.DemiBold)
+            p.setFont(bold)
+            w = p.fontMetrics().horizontalAdvance(label) + 26
+            self.button = QtCore.QRectF(r.right() - self.PAD - w + 1, y + 6, w, 26)
+            p.setPen(QtGui.QPen(QtGui.QColor(255, 255, 255, 70), 1))
+            p.setBrush(QtGui.QColor(255, 255, 255, 18))
+            p.drawRoundedRect(self.button, 13, 13)
+            p.setPen(QtGui.QColor(232, 232, 232))
+            p.drawText(self.button, Qt.AlignCenter, label)
+
+
 def private_mime(text: str) -> QtCore.QMimeData:
     """Text für die Zwischenablage, den Windows weder in den Zwischenablageverlauf (Win+V)
     aufnimmt noch über die Cloud-Zwischenablage auf andere Geräte überträgt."""

@@ -1,4 +1,5 @@
 """LocalScribe: Tastenkürzel, lokale Erkennung, optionale KI-Nachbearbeitung, Einfügen."""
+import atexit
 import logging
 import logging.handlers
 import os
@@ -17,9 +18,9 @@ os.environ.setdefault("DO_NOT_TRACK", "1")
 from PySide6 import QtCore, QtGui, QtNetwork, QtWidgets
 from PySide6.QtCore import QTimer, Signal
 
-from . import __version__, config, engine, felder, handy, korrektor, llm, winio, wortschatz
+from . import __version__, config, engine, felder, handy, korrektor, llm, nachlernen, stille, winio, wortschatz
 from .hub import Hub, keys_text
-from .ui import Overlay, Store, make_icon, make_pixmap, private_mime
+from .ui import Overlay, Store, Toast, make_icon, make_pixmap, private_mime
 
 log = logging.getLogger("diktat")
 INSTANCE = "LocalScribe-instanz"
@@ -35,6 +36,7 @@ class Diktat(QtCore.QObject):
     sig_heard = Signal(str, str)      # gehörter Text, Fehlermeldung (Wörterbuch: Wort einsprechen)
     sig_result = Signal(object)
     sig_phone = Signal(object)        # Aufnahme vom Telefon (Handy als Mikrofon)
+    sig_learned = Signal(int, object, object)   # aus einer Verbesserung gelernt: Nummer des Diktats, gelernt, offen
 
     def __init__(self, app):
         super().__init__()
@@ -46,6 +48,8 @@ class Diktat(QtCore.QObject):
         self.recorder.set_warm(self.cfg.get("mic_warm"), self.cfg.get("microphone"))
         self.transcriber = engine.Transcriber(self.cfg)
         self.overlay = Overlay(self.recorder)
+        self.quiet = stille.Quiet(config.DIR / "stumm.json")   # hebt beim Start Reste eines Absturzes auf
+        atexit.register(self.quiet.close)
         self.ready = self.recording = False
         self.listener = None              # Seite, die gerade ein eingesprochenes Wort erwartet
         self.heard_audio = None
@@ -68,6 +72,12 @@ class Diktat(QtCore.QObject):
         self.shield_loading, self.shield_failed = False, 0.0
         self.sig_result.connect(self.on_result)
         self.sig_phone.connect(self.on_phone)
+        self.sig_learned.connect(self.on_learned)
+        self.learner = nachlernen.Watcher(self.sig_learned.emit)
+        self.learn_text = ""              # eben erkanntes Diktat, das nach dem Einfügen beobachtet wird
+        self.learn_rec = (0, None)        # Nummer des Diktats und was daraus zuletzt eingetragen wurde
+        self.toast = Toast()
+        self.toast.undone.connect(self.undo_learned)
         self.phone = None
         self.target = 0
         QTimer.singleShot(0, self.start_phone)
@@ -113,6 +123,13 @@ class Diktat(QtCore.QObject):
     autostart_enabled = staticmethod(winio.autostart_enabled)
     set_autostart = staticmethod(winio.set_autostart)
     keep_awake = staticmethod(winio.keep_awake)
+
+    def mute_others(self, reason, on):
+        """Andere Töne am PC stumm, solange aufgenommen wird (Einstellung „mute_others“). reason: „diktat“ oder
+        „aufnahme“. Aufheben geht immer, auch wenn die Einstellung inzwischen aus ist."""
+        if on and not self.cfg.get("mute_others"):
+            return
+        self.quiet.set(reason, on)
 
     @staticmethod
     def create_shortcuts():
@@ -303,6 +320,7 @@ class Diktat(QtCore.QObject):
             self.phone.stop()
         self.recorder.warm = False           # Mikrofon beim Beenden sicher schließen
         self.recorder.stop()
+        self.quiet.close()                   # andere Töne wieder hörbar
         llm.release(self.cfg["llm"])       # lokales Sprachmodell aus dem Grafikspeicher nehmen
         self.tray.hide()
         self.app.quit()
@@ -466,6 +484,8 @@ class Diktat(QtCore.QObject):
         else:
             self.prompt = self.cfg["llm"].get("auto_prompt") or "" if self.cfg["llm"].get("enabled") else ""
         self.recording = True
+        self.learner.flush()                 # eine Verbesserung am letzten Diktat noch mitnehmen
+        self.mute_others("diktat", True)
         self.beep(660, 880)
         self.overlay.set_mode("recording")
 
@@ -479,6 +499,7 @@ class Diktat(QtCore.QObject):
             return
         self.recorder.stop()
         self.recording = False
+        self.mute_others("diktat", False)
         self.beep(330)
         self._settle()
 
@@ -487,6 +508,7 @@ class Diktat(QtCore.QObject):
             return
         audio = self.recorder.stop()
         self.recording = False
+        self.mute_others("diktat", False)
         seconds = len(audio) / engine.RATE
         if seconds < float(self.cfg.get("min_seconds", 0.3)):
             self._settle()
@@ -539,6 +561,8 @@ class Diktat(QtCore.QObject):
                 self.overlay.flash("Kein Text erkannt – Mikrofon prüfen")
             return
         self.remember(text, out["seconds"], out["latency"], out["raw"], out["prompt"])
+        # ein Prompt hat den Text umgeschrieben: Was man daran ändert, sind keine Hörfehler
+        self.learn_text = text if self.cfg.get("learn_edits") and not out["prompt"] else ""
         self.paste(text)
         if out["warn"] and not self.recording:
             self.overlay.flash("KI nicht erreichbar – unbearbeiteter Text eingefügt", 5000)
@@ -658,8 +682,37 @@ class Diktat(QtCore.QObject):
             log.exception("Einfügen fehlgeschlagen")
             self.overlay.flash("Einfügen fehlgeschlagen – Text liegt in der Zwischenablage", 4000)
             return
+        if self.learn_text:
+            self.learner.start(self.learn_text)
+            self.learn_text = ""
         if self.cfg.get("restore_clipboard", True):
             self._restore.start()
+
+    # ---------- Aus Verbesserungen lernen ----------
+    def on_learned(self, ident, learned, open_):
+        """Der Stand zu einem Diktat: ersetzt, was aus demselben Diktat schon eingetragen war."""
+        last, rec = self.learn_rec
+        if last == ident and rec == "undone":
+            return
+        if last == ident and rec:
+            nachlernen.undo(self.cfg, rec)
+        rec = nachlernen.apply(self.cfg, learned, open_)
+        self.learn_rec = (ident, rec)
+        self.apply_cfg()
+        self.hub.refresh()
+        if rec["shown"]:
+            log.info("Aus einer Verbesserung gelernt: %d Eintrag/Einträge", len(rec["shown"]))
+            self.toast.tell(rec["shown"])
+
+    def undo_learned(self):
+        ident, rec = self.learn_rec
+        if isinstance(rec, dict):
+            nachlernen.undo(self.cfg, rec)
+            self.learn_rec = (ident, "undone")
+            self.learner.stop()
+            self.apply_cfg()
+            self.hub.refresh()
+        self.toast.note("Zurückgenommen")
 
     def _restore_clipboard(self):
         backup, self._clip_backup = self._clip_backup, None

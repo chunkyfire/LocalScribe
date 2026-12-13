@@ -53,6 +53,7 @@ class Ctl:
     def listen_stop(self): pass
     def remember(self, *a): pass
     def keep_awake(self, on): pass
+    def mute_others(self, reason, on): pass
     def create_shortcuts(self): pass
     def apply_cfg(self): pass
     def rework(self, t, n): pass

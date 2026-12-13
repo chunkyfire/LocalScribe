@@ -63,6 +63,11 @@ LocalScribe verwendet es von dort weiter und lädt nichts doppelt.
 Gesprochene Befehle: „neue Zeile“, „neuer Absatz“. Alle Tasten lassen sich ändern.
 Wer lieber eine einzelne Taste hat, trägt in den Einstellungen zum Beispiel `f7` ein. Eine einzelne
 Modifikatortaste wie `ctrl` startet erst nach 0,3 Sekunden Halten.
+**Aus Verbesserungen lernen (seit 2.3.1).** Berichtigst du im eingefügten Text ein falsch erkanntes Wort, merkt
+LocalScribe es sich und zeigt rechts unten „Gelernt: … → …“ mit „Rückgängig“. Ab Werk an, abschaltbar unter
+Einstellungen, Allgemein. **Andere Töne stumm (seit 2.3.1).** Auf Wunsch schaltet LocalScribe andere Programme
+stumm, solange aufgenommen wird, und danach wieder laut (Einstellungen, Allgemein; ab Werk aus).
+
 Läuft die App schon, holt ein zweiter Start nur ihr Fenster nach vorn. Schließen des Fensters
 beendet sie nicht; sie bleibt im Infobereich (Rechtsklick → Beenden).
 
@@ -143,6 +148,11 @@ Einstellungen in den Programmordner (Ordner `daten`). Die Sprachmodelle können 
   auf einen Server wandert.
 - **Zwischenablage.** Eingefügter Text wird vom Windows-Zwischenablageverlauf (Win+V) und von der
   Cloud-Zwischenablage ausgenommen.
+- **Feld mit dem Cursor.** Ist „Aus meinen Verbesserungen lernen“ eingeschaltet (ab Werk an), liest LocalScribe
+  nach einem Diktat per Taste anderthalb Minuten lang das Textfeld, in das eingefügt wurde, über die
+  Bedienungshilfen von Windows, um berichtigte Wörter zu erkennen. Der gelesene Text wird nicht gespeichert,
+  nicht protokolliert und verlässt den Rechner nicht; Kennwortfelder werden nicht gelesen. Gespeichert werden
+  nur die gelernten Wortpaare in den Einstellungen.
 - **Netz.** Die App geht nur ins Internet, um ein Modell zu laden: beim ersten Start das Sprachmodell,
   beim Wechsel des Sprachmodells und beim ersten Einschalten von „Sprecher trennen“ (jeweils feste
   Fassung, Hugging Face). Nach einer neuen Fassung fragt sie nur auf Klick (unten links im Fenster oder „Nach Updates suchen“), es sei denn, die tägliche Nachfrage ist in den Einstellungen eingeschaltet (ab Werk aus). Sonst arbeitet sie offline. Die KI-Nachbearbeitung ist ab Werk aus;
@@ -234,6 +244,15 @@ dem deutschen Modell und nach dem eigenen Wörterbuch. Entstanden ist es so (`we
 
 Grenzen: Die Fehlschreibungen stammen von einer synthetischen Stimme, nicht von echten Sprechern.
 Seltene Eigennamen, die zufällig einer Fehlschreibung gleichen, würden ersetzt.
+
+## Grundwortschatz für Büro, Verwaltung, IT und KI
+
+Seit 2.3.1 liegen 635 Begriffe außerhalb der Medizin-Kernliste bei (`diktat/grundwortschatz.json`): Büro und
+Besprechung, Krankenhaus und Verwaltung, Software und KI, dazu klinische Begriffe aus Notaufnahme, Chirurgie,
+Neurologie, Anästhesie, Psychiatrie und Radiologie. Sie werden beim Erkennen bevorzugt und bekommen ihre feste
+Schreibweise, etwa GitHub statt „Git Hub“. An 60 erfundenen Sätzen mit vier künstlichen Stimmen sank die
+Wortfehlerrate von 12,5 auf 7,1 %; an ärztlichen Diktaten ändert sich nichts. Die Liste ist bewusst klein: Ein
+großes allgemeines Lexikon verschlechtert die Erkennung.
 
 ## Fachbegriffe am Klang erkennen
 

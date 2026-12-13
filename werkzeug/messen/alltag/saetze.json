@@ -1,0 +1,525 @@
+[
+ {
+  "cat": "it",
+  "ref": "Ich habe den Quelltext heute Morgen auf GitHub hochgeladen und das Repository öffentlich gestellt.",
+  "terms": [
+   "GitHub",
+   "Repository"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Kannst du mir den Link per WhatsApp oder über LinkedIn schicken?",
+  "terms": [
+   "WhatsApp",
+   "LinkedIn"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Die Folien liegen als PowerPoint in meinem OneDrive, die Tabelle habe ich in Excel gebaut.",
+  "terms": [
+   "PowerPoint",
+   "OneDrive",
+   "Excel"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Für die App nutze ich Lovable und als Datenbank Supabase.",
+  "terms": [
+   "Lovable",
+   "Supabase",
+   "App",
+   "Datenbank"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "ChatGPT und Claude sind Sprachmodelle, Gemini kommt von Google.",
+  "terms": [
+   "ChatGPT",
+   "Claude",
+   "Sprachmodelle",
+   "Gemini",
+   "Google"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Das Video steht seit gestern auf YouTube, den Podcast gibt es bei Spotify.",
+  "terms": [
+   "YouTube",
+   "Podcast",
+   "Spotify"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Bitte mach nach dem Update einen Screenshot vom Dashboard.",
+  "terms": [
+   "Update",
+   "Screenshot",
+   "Dashboard"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Der Chatbot beantwortet den Prompt über eine Schnittstelle von OpenAI.",
+  "terms": [
+   "Chatbot",
+   "Prompt",
+   "Schnittstelle",
+   "OpenAI"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Wir treffen uns morgen um zehn in Microsoft Teams, den Link schicke ich über Outlook.",
+  "terms": [
+   "Microsoft",
+   "Teams",
+   "Outlook"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Das Backup läuft jede Nacht auf einen Server in der Cloud.",
+  "terms": [
+   "Backup",
+   "Server",
+   "Cloud"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Ohne VPN und WLAN komme ich nicht auf das SharePoint der Klinik.",
+  "terms": [
+   "VPN",
+   "WLAN",
+   "SharePoint"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Der Download ist fertig, die Software läuft auf Windows und auf dem iPhone.",
+  "terms": [
+   "Download",
+   "Software",
+   "Windows",
+   "iPhone"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Das Open-Source-Modell liegt bei Hugging Face und läuft lokal mit Ollama.",
+  "terms": [
+   "Open-Source",
+   "Hugging Face",
+   "Ollama"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Ich habe ein Ticket beim Support aufgemacht, weil der Login nicht geht.",
+  "terms": [
+   "Ticket",
+   "Support",
+   "Login"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Der Workflow ist in Notion beschrieben, die Notizen stehen in Obsidian.",
+  "terms": [
+   "Workflow",
+   "Notion",
+   "Obsidian"
+  ]
+ },
+ {
+  "cat": "it",
+  "ref": "Die Website braucht noch einen Newsletter und ein Webinar zur Einführung.",
+  "terms": [
+   "Website",
+   "Newsletter",
+   "Webinar"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Im Jour fixe am Dienstag besprechen wir die Tagesordnung und das Protokoll der letzten Sitzung.",
+  "terms": [
+   "Jour fixe",
+   "Tagesordnung",
+   "Protokoll"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Bitte gib mir bis Freitag Feedback, die Deadline für den Antrag ist Ende des Monats.",
+  "terms": [
+   "Feedback",
+   "Deadline"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Das Kick-off für das Projekt ist ein Workshop mit allen Stakeholdern.",
+  "terms": [
+   "Kick-off",
+   "Workshop",
+   "Stakeholdern"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Ich arbeite morgen im Homeoffice und bin per Videokonferenz dabei.",
+  "terms": [
+   "Homeoffice",
+   "Videokonferenz"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Das Onboarding der neuen Kollegin übernimmt die Teamleitung.",
+  "terms": [
+   "Onboarding",
+   "Teamleitung"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Die Roadmap hat drei Meilensteine, das Budget ist vom Lenkungsausschuss freigegeben.",
+  "terms": [
+   "Roadmap",
+   "Meilensteine",
+   "Budget",
+   "Lenkungsausschuss"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Für das Reporting brauchen wir die Kennzahlen aus dem Controlling.",
+  "terms": [
+   "Reporting",
+   "Kennzahlen",
+   "Controlling"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Der Betriebsrat muss der Stellenausschreibung noch zustimmen.",
+  "terms": [
+   "Betriebsrat",
+   "Stellenausschreibung"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Die Reisekostenabrechnung und den Urlaubsantrag reiche ich bei der Personalabteilung ein.",
+  "terms": [
+   "Reisekostenabrechnung",
+   "Urlaubsantrag",
+   "Personalabteilung"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Im Mitarbeitergespräch haben wir eine Zielvereinbarung und eine Fortbildung festgelegt.",
+  "terms": [
+   "Mitarbeitergespräch",
+   "Zielvereinbarung",
+   "Fortbildung"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Die Geschäftsführung wünscht bis zum Follow-up eine kurze Präsentation mit Handout.",
+  "terms": [
+   "Geschäftsführung",
+   "Follow-up",
+   "Präsentation",
+   "Handout"
+  ]
+ },
+ {
+  "cat": "buero",
+  "ref": "Nach dem Brainstorming schreiben wir die To-dos auf das Whiteboard.",
+  "terms": [
+   "Brainstorming",
+   "To-dos",
+   "Whiteboard"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Die Verweildauer liegt über der Grenzverweildauer, das Medizincontrolling prüft die Kodierung.",
+  "terms": [
+   "Verweildauer",
+   "Grenzverweildauer",
+   "Medizincontrolling",
+   "Kodierung"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Der Medizinische Dienst hat die Fallpauschale beanstandet, die DRG wird neu gruppiert.",
+  "terms": [
+   "Medizinische Dienst",
+   "Fallpauschale",
+   "DRG"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Das Entlassmanagement klärt mit dem Sozialdienst die Kostenübernahme durch die Krankenkasse.",
+  "terms": [
+   "Entlassmanagement",
+   "Sozialdienst",
+   "Kostenübernahme",
+   "Krankenkasse"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Die Arbeitsunfähigkeitsbescheinigung und das E-Rezept kommen aus dem Krankenhausinformationssystem.",
+  "terms": [
+   "Arbeitsunfähigkeitsbescheinigung",
+   "E-Rezept",
+   "Krankenhausinformationssystem"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Im Dienstplan fehlen zwei Nachtdienste und eine Rufbereitschaft am Wochenende.",
+  "terms": [
+   "Dienstplan",
+   "Nachtdienste",
+   "Rufbereitschaft"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Das Qualitätsmanagement bereitet das Audit für die Zertifizierung vor.",
+  "terms": [
+   "Qualitätsmanagement",
+   "Audit",
+   "Zertifizierung"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Die Patientenverfügung und die Vorsorgevollmacht liegen in der elektronischen Patientenakte.",
+  "terms": [
+   "Patientenverfügung",
+   "Vorsorgevollmacht",
+   "Patientenakte"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Die Pflegedienstleitung meldet eine Überlastungsanzeige für die Intensivstation.",
+  "terms": [
+   "Pflegedienstleitung",
+   "Überlastungsanzeige",
+   "Intensivstation"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Die Abrechnung nach GOÄ und EBM übernimmt das Sekretariat der Ambulanz.",
+  "terms": [
+   "Abrechnung",
+   "GOÄ",
+   "EBM",
+   "Sekretariat",
+   "Ambulanz"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Die Krankenhausreform bringt Leistungsgruppen und eine Vorhaltepauschale.",
+  "terms": [
+   "Krankenhausreform",
+   "Leistungsgruppen",
+   "Vorhaltepauschale"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Der Datenschutzbeauftragte prüft die Einwilligung nach der Datenschutzgrundverordnung.",
+  "terms": [
+   "Datenschutzbeauftragte",
+   "Einwilligung",
+   "Datenschutzgrundverordnung"
+  ]
+ },
+ {
+  "cat": "klinikverwaltung",
+  "ref": "Die Ärztekammer hat die Weiterbildungsbefugnis verlängert, das Logbuch ist unterschrieben.",
+  "terms": [
+   "Ärztekammer",
+   "Weiterbildungsbefugnis",
+   "Logbuch"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Voranmeldung über den Rettungsdienst: Polytrauma, Eintreffen im Schockraum in zehn Minuten.",
+  "terms": [
+   "Voranmeldung",
+   "Rettungsdienst",
+   "Polytrauma",
+   "Schockraum"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Ersteinschätzung nach Manchester-Triage orange, Glasgow Coma Scale vierzehn.",
+  "terms": [
+   "Ersteinschätzung",
+   "Manchester-Triage",
+   "Glasgow Coma Scale"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Narkoseeinleitung mit Esketamin und Rocuronium, Intubation mit dem Videolaryngoskop.",
+  "terms": [
+   "Narkoseeinleitung",
+   "Esketamin",
+   "Rocuronium",
+   "Intubation",
+   "Videolaryngoskop"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Bei Verdacht auf Schlaganfall NIHSS sechs, Lyse mit Tenecteplase begonnen.",
+  "terms": [
+   "Schlaganfall",
+   "NIHSS",
+   "Lyse",
+   "Tenecteplase"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Anlage einer Beckenschlinge und eines Tourniquets, danach Ganzkörper-CT.",
+  "terms": [
+   "Beckenschlinge",
+   "Tourniquets",
+   "Ganzkörper-CT"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Distale Radiusfraktur, geschlossene Reposition und Plattenosteosynthese geplant.",
+  "terms": [
+   "Radiusfraktur",
+   "Reposition",
+   "Plattenosteosynthese"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Kein Hinweis auf ein Kompartmentsyndrom, Durchblutung, Motorik und Sensibilität intakt.",
+  "terms": [
+   "Kompartmentsyndrom",
+   "Durchblutung",
+   "Motorik",
+   "Sensibilität"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Status epilepticus, nach Lorazepam Gabe von Levetiracetam, danach Lacosamid.",
+  "terms": [
+   "Status epilepticus",
+   "Lorazepam",
+   "Levetiracetam",
+   "Lacosamid"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Im Röntgen Thorax Infiltrat rechts basal, keine Stauung, kein Erguss.",
+  "terms": [
+   "Röntgen",
+   "Thorax",
+   "Infiltrat",
+   "Stauung",
+   "Erguss"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Hyperaktives Delir, keine akute Suizidalität, Unterbringung nach PsychKG nicht erforderlich.",
+  "terms": [
+   "Delir",
+   "Suizidalität",
+   "Unterbringung",
+   "PsychKG"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Mechanischer Ileus, Magensonde gelegt, Vorstellung in der Viszeralchirurgie.",
+  "terms": [
+   "Ileus",
+   "Magensonde",
+   "Viszeralchirurgie"
+  ]
+ },
+ {
+  "cat": "klinik",
+  "ref": "Kontrastmittelallergie bekannt, deshalb Prämedikation mit Prednisolon und Dimetinden.",
+  "terms": [
+   "Kontrastmittelallergie",
+   "Prämedikation",
+   "Prednisolon",
+   "Dimetinden"
+  ]
+ },
+ {
+  "cat": "kontrolle",
+  "ref": "Kannst du mir bis morgen kurz sagen, ob der Termin am Donnerstag für dich passt?",
+  "terms": []
+ },
+ {
+  "cat": "kontrolle",
+  "ref": "Wir fahren am Wochenende zu meinen Eltern und kommen am Sonntagabend zurück.",
+  "terms": []
+ },
+ {
+  "cat": "kontrolle",
+  "ref": "Die Beurteilung des Befundes erfolgt nach Eingang der restlichen Laborwerte.",
+  "terms": []
+ },
+ {
+  "cat": "kontrolle",
+  "ref": "Der Patient ist wach, ansprechbar und zu allen Qualitäten orientiert.",
+  "terms": []
+ },
+ {
+  "cat": "kontrolle",
+  "ref": "Vielen Dank für Ihre Nachricht, ich melde mich in der kommenden Woche bei Ihnen.",
+  "terms": []
+ },
+ {
+  "cat": "kontrolle",
+  "ref": "Bitte denken Sie daran, die Unterlagen zum nächsten Gespräch mitzubringen.",
+  "terms": []
+ },
+ {
+  "cat": "kontrolle",
+  "ref": "Das Abdomen ist weich, kein Druckschmerz, die Darmgeräusche sind regelrecht.",
+  "terms": []
+ },
+ {
+  "cat": "kontrolle",
+  "ref": "Wir haben die Entscheidung auf die nächste Sitzung vertagt.",
+  "terms": []
+ }
+]

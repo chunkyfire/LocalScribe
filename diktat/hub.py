@@ -2503,6 +2503,7 @@ class VisitPage(Page):
         if self.recording:
             self.recording = False
             self.ctl.keep_awake(False)
+            self.ctl.mute_others("aufnahme", False)
             self.job.stop_recording()
             self.rec.setEnabled(False)
             self._rec_look(False)
@@ -2519,6 +2520,7 @@ class VisitPage(Page):
         except Exception as e:
             return self.info(f"Mikrofon nicht verfügbar: {e}", bad=True)
         self.ctl.keep_awake(True)
+        self.ctl.mute_others("aufnahme", True)
         self.recording, self.started, self.heard = True, time.time(), ""
         self._state()
         self.before = self.text.toPlainText().rstrip()        # schon Getipptes bleibt, die Aufnahme kommt dahinter
@@ -2552,6 +2554,7 @@ class VisitPage(Page):
         if self.recording:                              # Abbruch durch einen Fehler mitten in der Aufnahme
             self.recording = False
             self.ctl.keep_awake(False)
+            self.ctl.mute_others("aufnahme", False)
             self.job.stop_recording()
             self._rec_look(False)
         self.heard = text
@@ -3990,6 +3993,18 @@ class SettingsPage(Page):
         self.target = KeyField(ctl)
         self.mic = QtWidgets.QComboBox()
         self.sounds = Check("Töne bei Start und Ende der Aufnahme")
+        self.mute = Check("Andere Töne am PC stumm schalten, solange aufgenommen wird")
+        self.mute.setToolTip(tip("Gilt für Diktate per Taste und die Seite Aufnahme. Ein Video oder Musik läuft stumm weiter, die Töne "
+                                 "von LocalScribe bleiben hörbar; "
+                                 "nach dem Stopp ist alles so laut wie vorher. Was vorher schon stumm war, bleibt stumm. "
+                                 "Auch nach einem Absturz oder Abbruch hebt LocalScribe die Stummschaltung wieder auf."))
+        self.learn = Check("Aus meinen Verbesserungen lernen: Berichtige ich im eingefügten Text ein Wort, merkt LocalScribe es sich")
+        self.learn.setToolTip(tip("Nach einem Diktat per Taste liest LocalScribe anderthalb Minuten lang das Feld mit, in das der "
+                                  "Text eingefügt wurde (über die Bedienungshilfen von Windows). Änderst du ein Wort in eines, das "
+                                  "ähnlich klingt, kommt es ins Wörterbuch oder in den eigenen Wortschatz; rechts unten erscheint "
+                                  "„Gelernt“ mit „Rückgängig“. Der gelesene Text wird nicht gespeichert und verlässt den Rechner "
+                                  "nicht. Kennwortfelder werden nicht gelesen; erkennt die App einen Namen, lernt sie ihn nicht. Nicht jedes Programm lässt "
+                                  "sich mitlesen."))
         self.clip = Check("Zwischenablage nach dem Einfügen wiederherstellen")
         self.warm = Check("Mikrofon offen halten: Diktat startet ohne Verzögerung, die erste Silbe geht nicht verloren")
         self.signs = Check("Satzzeichen diktieren: „Punkt“, „Komma“, „Doppelpunkt“, „neue Zeile“, „neuer Absatz“ werden zu Zeichen")
@@ -4027,7 +4042,7 @@ class SettingsPage(Page):
                  ("Zielfenster merken / lösen", self.target)),
             ))
         self.body.addWidget(card(label("Aufnahme", "h2"), form(("Mikrofon", self.mic)),
-                                 self.sounds, self.clip, self.warm, self.signs, self.speakers))
+                                 self.sounds, self.mute, self.learn, self.clip, self.warm, self.signs, self.speakers))
         self.body.addWidget(card(
             head("Handy als Mikrofon", "Einschalten, speichern, dann den QR-Code mit dem Telefon scannen. Das Telefon zeigt einmal eine "
                  "Zertifikatswarnung (die Seite kommt von diesem Rechner, nicht aus dem Internet): „Erweitert“ und "
@@ -4343,6 +4358,8 @@ class SettingsPage(Page):
             self.mic.addItem(name, name)
         self.mic.setCurrentIndex(max(0, self.mic.findData(cfg.get("microphone"))))
         self.sounds.setChecked(bool(cfg.get("sounds")))
+        self.mute.setChecked(bool(cfg.get("mute_others")))
+        self.learn.setChecked(bool(cfg.get("learn_edits")))
         self.clip.setChecked(bool(cfg.get("restore_clipboard", True)))
         self.warm.setChecked(bool(cfg.get("mic_warm")))
         self.signs.setChecked(bool(cfg.get("spoken_punctuation")))
@@ -4403,7 +4420,7 @@ class SettingsPage(Page):
             self.ctl.cfg["model_choice"] = choice
         self.ctl.cfg.update(hotkey_hold=hold, hotkey_lock=lock[0] if lock else "", hotkey_paste_last=paste, hotkey_next_field=field,
                             hotkey_target=target,
-                            microphone=self.mic.currentData(), sounds=self.sounds.isChecked(),
+                            microphone=self.mic.currentData(), sounds=self.sounds.isChecked(), mute_others=self.mute.isChecked(), learn_edits=self.learn.isChecked(),
                             restore_clipboard=self.clip.isChecked(), mic_warm=self.warm.isChecked(),
                             spoken_punctuation=self.signs.isChecked(), speakers=self.speakers.isChecked(),
                             history_days=self.days.value(),
