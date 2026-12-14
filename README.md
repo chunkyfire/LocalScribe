@@ -9,10 +9,10 @@ In den Einstellungen steht daneben ein mehrsprachiges Modell zur Wahl (NVIDIA Pa
 (rund 1,3 GB, alle Modelle liegen bei, kein Internet nötig) oder `…-windows.zip` (rund 100 MB, lädt das Sprachmodell
 beim ersten Start).
 
-**In einer Minute erklärt:** [Erklärvideo](https://chunkyfire.github.io/LocalScribe/video.html) – Aufnahme, Diktat per
-Taste, andere Töne stumm, Lernen aus Verbesserungen.
+**In anderthalb Minuten erklärt:** [Erklärvideo](https://chunkyfire.github.io/LocalScribe/video.html) – Aufnahme, Diktat per
+Taste, andere Töne stumm, Lernen aus Verbesserungen, Profile, Verlauf, Textbausteine und Prompts.
 
-<a href="https://chunkyfire.github.io/LocalScribe/video.html"><img src="docs/erklaervideo.jpg" width="560" alt="Erklärvideo: LocalScribe in einer Minute"></a>
+<a href="https://chunkyfire.github.io/LocalScribe/video.html"><img src="docs/erklaervideo.jpg" width="560" alt="Erklärvideo: LocalScribe in anderthalb Minuten"></a>
 
 **Wie gut und wie schnell** (Methode und Einzelwerte in [`werkzeug/messen/ERGEBNIS.md`](werkzeug/messen/ERGEBNIS.md)):
 
@@ -68,10 +68,12 @@ LocalScribe verwendet es von dort weiter und lädt nichts doppelt.
 Gesprochene Befehle: „neue Zeile“, „neuer Absatz“. Alle Tasten lassen sich ändern.
 Wer lieber eine einzelne Taste hat, trägt in den Einstellungen zum Beispiel `f7` ein. Eine einzelne
 Modifikatortaste wie `ctrl` startet erst nach 0,3 Sekunden Halten.
+**Lange Diktate (seit 2.4.0).** Fertige Sätze erkennt LocalScribe schon, während du sprichst; nach dem Loslassen
+fehlt nur noch der letzte. Die Wartezeit wächst nicht mehr mit der Länge des Diktats, der Text ist derselbe.
 **Aus Verbesserungen lernen (seit 2.3.1).** Berichtigst du im eingefügten Text ein falsch erkanntes Wort, merkt
 LocalScribe es sich und zeigt rechts unten „Gelernt: … → …“ mit „Rückgängig“. Ab Werk an, abschaltbar unter
-Einstellungen, Allgemein. **Andere Töne stumm (seit 2.3.1).** Auf Wunsch schaltet LocalScribe andere Programme
-stumm, solange aufgenommen wird, und danach wieder laut (Einstellungen, Allgemein; ab Werk aus).
+Einstellungen, Diktat, und im Wörterbuch. **Andere Töne stumm (seit 2.3.1).** Auf Wunsch schaltet LocalScribe andere Programme
+stumm, solange aufgenommen wird, und danach wieder laut (Einstellungen, Diktat; ab Werk aus).
 
 Läuft die App schon, holt ein zweiter Start nur ihr Fenster nach vorn. Schließen des Fensters
 beendet sie nicht; sie bleibt im Infobereich (Rechtsklick → Beenden).
@@ -83,7 +85,7 @@ beendet sie nicht; sie bleibt im Infobereich (Rechtsklick → Beenden).
 - **Aufnahme** – einmal drücken startet, noch einmal drücken beendet, auch nach einer Stunde.
   Der Text läuft live mit: beim Sprechen grau als Vorschau, nach jeder Sprechpause als gültiger Text.
 - **Datei** – Audio- oder Videodatei hineinziehen (MP3, M4A, WAV, FLAC, OGG, MP4 …).
-- **Sprecher trennen** (ab Werk an; abschaltbar unter Einstellungen, Allgemein) – für Gespräche: Der Text bekommt Zeilen
+- **Sprecher trennen** (ab Werk an; abschaltbar unter Einstellungen, Diktat) – für Gespräche: Der Text bekommt Zeilen
   „Sprecher 1: …“, „Sprecher 2: …“; bei nur einer Stimme bleibt er, wie er ist. Läuft auf der CPU dieses Rechners;
   einmalig wird ein Stimmmodell geladen (26 MB). Siehe „Sprecher trennen“ unten.
 - **Wortschatz beim Erkennen** – die Erkennung verfolgt acht Lesarten gleichzeitig und bevorzugt die, die auf ein
@@ -124,7 +126,7 @@ beendet sie nicht; sie bleibt im Infobereich (Rechtsklick → Beenden).
   mit dem Satz und trägt deine Aussprache falsch erkannter Fachbegriffe ins Wörterbuch ein. „Messen …“ zeigt mit
   eigenen Prüfsätzen, was das Vorlesen gebracht hat. Freiwillig. Siehe „Stimmtraining“ unten.
 - **Textbausteine** – gesprochenes Stichwort → hinterlegter Text.
-- **LLM** (Einstellungen, Reiter LLM) – Server-Adresse, API-Schlüssel, Modell und eigene Prompts für die KI-Nachbearbeitung.
+- **KI** (Einstellungen, Reiter KI und Prompts) – Server-Adresse, API-Schlüssel, Modell und eigene Prompts für die KI-Nachbearbeitung.
   Spricht jede OpenAI-kompatible Schnittstelle (Ollama, LM Studio, vLLM, eigener Anbieter).
   Der API-Schlüssel liegt in der Windows-Anmeldeinformationsverwaltung, nicht in einer Datei.
   Ist der Server nicht erreichbar, wird der unbearbeitete Text eingefügt.
@@ -302,7 +304,7 @@ Die Nachbearbeitung repariert, was knapp daneben liegt. Was das Modell grob verh
 
 ## Fachkorrektur mit einem Sprachmodell
 
-Unter Einstellungen, LLM, lässt sich ein Sprachmodell eintragen, das verhörte Fachwörter berichtigt
+Unter Einstellungen, KI, lässt sich ein Sprachmodell eintragen, das verhörte Fachwörter berichtigt
 (Häkchen „Fachkorrektur“). Es sieht den Text und schlägt Ersetzungen vor; ein Türsteher in der App übernimmt nur,
 was klingt wie das Gehörte:
 
@@ -389,18 +391,19 @@ Transkript liegt als Textdatei mit gleichem Namen daneben (`befund1.wav` und `be
 erkennt die Aufnahme, vergleicht mit dem Transkript und lernt Verhörer fürs Wörterbuch und Fachwörter für den
 Wortschatz. Der Ton wird nur gelesen.
 
-**Mehrere Personen: Profile.** Liegt das Programm auf einem Netzlaufwerk, aus dem viele Rechner arbeiten, steht
-unten links im Fenster, wer diktiert: „Dieser Rechner“ oder ein Profil. Ein Klick dort wählt ein Profil oder legt
-eines an (auch über das Symbol neben der Uhr). Im Profil liegen Wörterbuch, Wortschatz, Textbausteine, Prompts,
-Tasten und das Stimmtraining mit seinen Aufnahmen, im Programmordner unter `profile\<Name>`; es folgt der Person an
-jeden Rechner. Verlauf, Fälle, Protokoll, Mikrofon, Server und Schlüssel bleiben auf dem jeweiligen Rechner. Profile
+**Mehrere Personen: Profile.** Unten links im Fenster steht immer, wer diktiert. Das erste Profil ist von selbst
+da: Es gehört zum Windows-Konto und heißt wie das Konto. Ein Klick dort wechselt das Profil, legt ein neues an,
+exportiert oder importiert eines (auch über das Symbol neben der Uhr). Im Profil liegen Wörterbuch, Wortschatz,
+Gelerntes, Textbausteine, Prompts, Tasten und das Stimmtraining mit seinen Aufnahmen. Weitere Profile liegen im
+Programmordner unter `profile\<Name>` und folgen der Person an jeden Rechner, der aus diesem Ordner arbeitet. Verlauf, Fälle, Protokoll, Mikrofon, Server und Schlüssel bleiben auf dem jeweiligen Rechner. Profile
 haben kein Passwort. Fehlt das Laufwerk, arbeitet die App mit der letzten Kopie weiter und führt später zusammen.
-Für einen einzelnen Rechner lässt sich das unter Einstellungen einschalten („Mehrere Personen an diesem Programm“).
 
-**Profil sichern.** Unter Einstellungen schreibt „Profil sichern …“ Wörterbuch, Wortschatz, Textbausteine,
-Prompts, Tasten, Server und deine Stimmaufnahmen in eine Datei (`.lsprofil`). „Profil zurückholen …“ liest sie an
-diesem oder einem anderen Rechner wieder ein. Nicht enthalten: Diktate, Fälle und der Schlüssel für ein
-Sprachmodell-Konto. Updates fassen das Profil nicht an.
+**Profil exportieren und importieren (seit 2.4.0).** „Exportieren“ (Einstellungen, Profile, oder das Menü unten
+links) schreibt ein Profil in eine Datei (`.lsprofil`); vom Gerät, vom Verlauf und von Schlüsseln steht nichts
+darin. „Profil importieren …“ legt daraus ein neues Profil an, fügt nur Neues in das gewählte ein (für den
+Wortschatz einer Kollegin oder Station) oder ersetzt es (für den Umzug auf einen anderen Rechner). „Alle
+Einstellungen sichern …“ im selben Reiter sichert zusätzlich Mikrofon und Server dieses Rechners. Nicht enthalten:
+Diktate, Fälle und der Schlüssel für ein Sprachmodell-Konto. Updates fassen Profile nicht an.
 
 ## Sprecher trennen
 

@@ -196,13 +196,15 @@ def pick(name):
 llm.list_models = fake_models
 hub.show_page(3)
 S = hub.pages[3][1]
-S.show_tab(1)
-L = S.pages[1]
+S.show_tab(2)
+L = S.pages[2]
+A = hub.system
+A.refresh()
 settle()
 area = L.findChildren(QtWidgets.QScrollArea)[0]
 hub.resize(1000, 680)
 settle()
-check("Einstellungen, LLM: Die Karten sind nicht breiter als das Fenster, kein Knopf ist abgeschnitten",
+check("Einstellungen, KI: Die Karten sind nicht breiter als das Fenster, kein Knopf ist abgeschnitten",
       area.widget().width() <= area.viewport().width() and L.fetch.geometry().right() <= L.fetch.parentWidget().width(),
       (area.widget().width(), area.viewport().width()))
 check("Modell für Brief und Übergabe: Der Eintrag ist von vorn zu lesen", L.v_writer.lineEdit().cursorPosition() == 0
@@ -284,33 +286,34 @@ pick("Noirdoc")
 L.save()
 schutz.blocked = lambda server: False
 
-# Einstellungen, Prompts: Sammlung, drei Haken, Menüpunkte links
-S.show_tab(2)
-P = S.pages[2]
+# Einstellungen, Prompts: Sammlung, drei Haken; die Menüpunkte links stehen im Reiter App
+S.show_tab(3)
+P = S.pages[3]
 settle()
-check("Reiter Prompts: die Sammlung steht dort, nicht mehr unter LLM",
-      [S.tabs.button(i).text() for i in range(3)] == ["Allgemein", "LLM", "Prompts"] and P.list.count() == len(ctl.cfg["prompts"])
-      and not hasattr(L, "list"))
+check("Fünf Reiter: Diktat, Profile, KI, Prompts, App; die Sammlung der Prompts steht unter Prompts",
+      [S.tabs.button(i).text() for i in range(5)] == ["Diktat", "Profile", "KI", "Prompts", "App"]
+      and P.list.count() == len(ctl.cfg["prompts"]) and not hasattr(L, "list"))
 row = [p["name"] for p in ctl.cfg["prompts"]].index("E-Mail")
 P.list.setCurrentRow(row)
 check("Ab Werk: Was kein Knopf auf der Seite Aufnahme ist, steht in der Auswahlliste „Meine Prompts“",
       not P.on_record.isChecked() and P.on_list.isChecked() and not P.on_pin.isChecked())
 P.new_prompt(name="Tumorboard-Notiz", text="Schreibe eine Notiz für das Tumorboard.")
 P.on_pin.setChecked(True)
-P.menu["Wortschatz"].setChecked(False)
 P.save()
+A.menu["Wortschatz"].setChecked(False)
+A.save_menu()
 pinned = [b.property("prompt") for b in hub.pins]
 check("Angepinnter Prompt steht als Menüpunkt links, unter Aufnahme",
       pinned == ["Tumorboard-Notiz"] and hub.nav.indexOf(hub.pins[0]) == hub.nav.indexOf(hub.buttons.button(1)) + 1, pinned)
 check("Abgewählter Menüpunkt verschwindet aus der Leiste, die anderen bleiben",
       hub.buttons.button(2).isHidden() and not hub.buttons.button(0).isHidden() and ctl.cfg["menu_hidden"] == ["Wortschatz"])
-P.menu["Wortschatz"].setChecked(True)
-P.save()
+A.menu["Wortschatz"].setChecked(True)
+A.save_menu()
 check("Wieder angekreuzt, steht er wieder da", not hub.buttons.button(2).isHidden() and ctl.cfg["menu_hidden"] == [])
 
 # Einstellungen, Prompts: Das Zeichen neben der Anweisung formuliert aus oder verbessert (wie auf der Seite Aufnahme)
 hub.show_page(3)
-S.show_tab(2)
+S.show_tab(3)
 P.list.setCurrentRow(P.list.count() - 1)
 polished = []
 llm.chat = lambda server, system, user, json_mode=False, key=None: polished.append((server["model"], system, user)) or "„Schreibe eine kurze Notiz für das Tumorboard. Übernimm nur, was gesagt wurde, und erfinde nichts.“"
@@ -534,17 +537,17 @@ check("„Auswerten“ dort wertet Ablage und Text zusammen aus, für den Bereic
 V._new()
 QtWidgets.QDialog.exec = real_exec
 hub.show_page(3)
-S.show_tab(2)
-P.menu["Übergabe"].setChecked(False)
-P.save()
+S.show_tab(4)
+A.menu["Übergabe"].setChecked(False)
+A.save_menu()
 hub.show_page(1)
 settle()
 check("In den Einstellungen abgewählt, verschwindet die Auswahl „Übergabe“ von der Seite Aufnahme",
       ctl.cfg["menu_hidden"] == ["Übergabe"] and V.task_hand is False
       and "Übergabe  ▾" not in [V.task_row.itemAt(k).widget().text() for k in range(V.task_row.count())])
 hub.show_page(3)
-P.menu["Übergabe"].setChecked(True)
-P.save()
+A.menu["Übergabe"].setChecked(True)
+A.save_menu()
 S.show_tab(0)
 settle()
 check("Sprecher trennen steht in den Einstellungen und ist ab Werk an; in der Leiste der Aufnahme steht es nicht mehr",
@@ -556,7 +559,7 @@ hub.settings.speakers.setChecked(True)
 hub.settings.save()
 
 # Keine Seite ist breiter als ihr Fenster: Sonst schneidet das Fenster die Karten rechts ab (so bis 2.1.1 unter
-# Einstellungen, Allgemein, wegen eines Ankreuzfelds mit einem Text von 960 Pixeln in einer Zeile).
+# Einstellungen, damals Reiter Allgemein, wegen eines Ankreuzfelds mit einem Text von 960 Pixeln in einer Zeile).
 from diktat.hub import Check
 wide = []
 for size in ((1000, 680), (860, 560)):
@@ -586,7 +589,7 @@ long.resize(400, long.heightForWidth(400))
 long.click()
 check("Es bleibt ein Ankreuzfeld: Klick schaltet um, auch auf dem Text", long.isChecked() and long.hitButton(QtCore.QPoint(300, 30)))
 check("Einstellungen: Die Ankreuzfelder mit langen Texten brechen um",
-      all(isinstance(w, Check) for w in (hub.settings.auto_check, hub.settings.signs, hub.settings.warm, L.protect, L.fix)))
+      all(isinstance(w, Check) for w in (hub.system.auto_check, hub.settings.signs, hub.settings.warm, L.protect, L.fix)))
 
 # Vorschau der laufenden Äußerung (grau) und fertiger Text: Der fertige Text darf das Grau nicht erben
 from PySide6 import QtCore as _QtCore, QtGui as _QtGui
@@ -612,6 +615,167 @@ check("Aufnahme: Die Vorschau steht grau hinter dem fertigen Text", not grey_at(
 _V._live("Eins zwei. Drei vier.")
 check("Aufnahme: Nach der Vorschau hat wieder der ganze Text die Textfarbe", not grey_at(_V.text, 0) and not grey_at(_V.text, 15))
 _V.text.setPlainText("")
+
+# ---- 2.4.0: Profile ab Werk, Einstellungen in fünf Reitern, Speichern ohne vergessbaren Knopf ----
+import json as _json
+import zipfile as _zipfile
+from diktat.hub import initials
+
+config.PROFILE_ROOT = pathlib.Path(tempfile.mkdtemp()) / "profile"
+ctl.cfg["profile_label"] = "Dr. Sommer"
+hub.profile_refresh()
+menu = QtWidgets.QMenu()
+hub.profile_actions(menu)
+entries = [a.text() for a in menu.actions() if a.text()]
+check("Profil-Knopf ist ohne Einschalten da und nennt das Profil dieses Rechners",
+      hub.profile_btn.isVisibleTo(hub) and "Dr. Sommer" in hub.profile_btn.text() and not config.PROFILE_ROOT.exists(),
+      hub.profile_btn.text())
+check("Profil-Menü: dieser Rechner, anlegen, exportieren, importieren, verwalten",
+      entries == ["Dr. Sommer  ·  dieser Rechner", "Neues Profil …", "Profil exportieren …", "Profil importieren …",
+                  "Profile verwalten …"], entries)
+check("Rundes Zeichen: Anfangsbuchstaben", initials("Cem Özel") == "CÖ" and initials("Station 3 Nacht") == "S3"
+      and initials("cemoe") == "C" and initials("") == "?")
+
+# Reiter Diktat: Ein Klick gilt sofort, ohne Knopf „Speichern“
+hub.show_page(3)
+S.show_tab(0)
+D = hub.settings
+settle()
+seen = []
+ctl.apply_cfg = lambda: seen.append(1)
+before = bool(ctl.cfg.get("mute_others"))
+D.mute.click()
+check("Diktat: Ein Klick auf einen Schalter ist sofort gespeichert",
+      ctl.cfg["mute_others"] is (not before) and len(seen) == 1 and D.note.text() == "Gespeichert"
+      and not D.findChildren(QtWidgets.QPushButton, "primary"), (ctl.cfg.get("mute_others"), seen, D.note.text()))
+D.mute.click()
+D.hold.setText("f7")
+D.hold.sig_changed.emit()
+check("Diktat: Eine neue Taste gilt sofort", ctl.cfg["hotkey_hold"] == ["f7"], ctl.cfg["hotkey_hold"])
+D.hold.setText("ctrl+win")
+D.hold.sig_changed.emit()
+ctl.cfg["microphone"] = "Headset am Dock"
+D.refresh()
+D.clip.click(); D.clip.click()
+check("Diktat: Ein gewähltes Mikrofon, das gerade nicht angeschlossen ist, bleibt gewählt",
+      ctl.cfg["microphone"] == "Headset am Dock" and "nicht angeschlossen" in D.mic.currentText(), D.mic.currentText())
+ctl.cfg["microphone"] = None
+D.refresh()
+
+# Reiter KI: Schalter sofort, Anbieter und Modell mit der Leiste „Ungespeicherte Änderungen“
+S.show_tab(2)
+settle()
+was = L.url.text()
+check("KI: Ohne Änderung ist keine Leiste da", not L.dirty and L.bar.isHidden() and S.tabs.button(2).text() == "KI")
+n = len(seen)
+L.fix.click()
+check("KI: Die Schalter gelten sofort und brauchen die Leiste nicht",
+      ctl.cfg["llm_fix"] is L.fix.isChecked() and len(seen) == n + 1 and not L.dirty)
+L.fix.click()
+L.url.setText("https://ki.example/v1")
+L.url.textEdited.emit("https://ki.example/v1")
+settle()
+check("KI: Eine geänderte Adresse zeigt die Leiste und einen Punkt am Reiter",
+      L.dirty and L.bar.isVisibleTo(L) and S.tabs.button(2).text() == "KI •" and S.strips[0].button(2).text() == "KI •")
+S.show_tab(0)
+S.show_tab(2)
+check("KI: Nach dem Wechsel des Reiters steht die Eingabe noch da", L.url.text() == "https://ki.example/v1" and L.dirty)
+L._discard()
+check("KI: „Verwerfen“ stellt den gespeicherten Stand wieder her", L.url.text() == was and not L.dirty
+      and L.bar.isHidden() and S.tabs.button(2).text() == "KI")
+
+# Reiter Prompts: Übergabe gehört dazu und wird mit der Seite gespeichert
+S.show_tab(3)
+P._discard()                                # weiter oben blieb ein ausformulierter Prompt ungespeichert stehen
+settle()
+check("Prompts: Der Prompt für die Notaufnahme und die Hausregeln stehen hier, nicht mehr unter KI",
+      hasattr(P, "v_prompt") and hasattr(P, "v_rules") and not hasattr(L, "v_prompt") and hasattr(L, "v_writer")
+      and P.v_prompt.toPlainText().strip() == visite.PROMPT.strip() and not P.dirty)
+P.v_rules.setPlainText("Schockraum ab NEWS 7.")
+check("Prompts: Getippte Hausregeln sind eine ungespeicherte Änderung", P.dirty and S.tabs.button(3).text() == "Prompts •")
+P.save()
+check("Prompts: „Speichern“ in der Leiste sichert sie", ctl.cfg["visite_rules"] == "Schockraum ab NEWS 7." and not P.dirty
+      and ctl.cfg["visite_prompt"] == "")
+P.v_rules.setPlainText("")
+P.save()
+
+# Reiter Profile: Zeilen, anlegen, exportieren, importieren, umbenennen, löschen
+ctl.cfg["dictionary"] = {"Riba": "RIVA"}
+ctl.cfg["vocabulary"] = ["Apixaban"]
+config.save(ctl.cfg)
+S.show_tab(1)
+settle()
+F = hub.people
+rows = lambda: [F.rows.itemAt(i).widget() for i in range(F.rows.count())]
+texts = lambda w: " | ".join(x.text() for x in w.findChildren(QtWidgets.QLabel) if x.text())
+check("Profile: Das Profil dieses Rechners steht als Zeile da, gewählt, mit Zahlen und ohne „Löschen“",
+      len(rows()) == 1 and rows()[0].objectName() == "personOn" and "Dr. Sommer" in texts(rows()[0])
+      and "Wörterbuch 1" in texts(rows()[0]) and "Wortschatz 1" in texts(rows()[0])
+      and [b.text() for b in rows()[0].findChildren(QtWidgets.QPushButton)] == ["Umbenennen", "Exportieren"], texts(rows()[0]))
+out = config.PROFILE_ROOT.parent / "sommer.lsprofil"
+hub.profile_export("", str(out))
+inner = _json.loads(_zipfile.ZipFile(out).read("profil.json"))
+check("Profile: Export schreibt nur Persönliches und sagt, was fehlt",
+      inner["dictionary"] == {"Riba": "RIVA"} and "llm" not in inner and "microphone" not in inner
+      and "exportiert" in F.people_note.text() and "Nicht in der Datei" in F.people_note.text(), F.people_note.text())
+hub.profile_import(str(out), "new", "Station 3")
+settle()
+check("Profile: Import als neues Profil legt es an und wählt es",
+      config.ACTIVE == "Station 3" and config.profile_names() == ["Station 3"] and len(rows()) == 2
+      and rows()[1].objectName() == "personOn" and rows()[0].objectName() == "person"
+      and "Station 3" in hub.profile_btn.text() and "angelegt und gewählt" in F.people_note.text(),
+      (config.ACTIVE, F.people_note.text()))
+check("Profile: Ein weiteres Profil lässt sich wählen, umbenennen, exportieren und löschen",
+      [b.text() for b in rows()[0].findChildren(QtWidgets.QPushButton)] == ["Wählen", "Umbenennen", "Exportieren"]
+      and [b.text() for b in rows()[1].findChildren(QtWidgets.QPushButton)] == ["Umbenennen", "Exportieren", "Löschen"])
+other = config.PROFILE_ROOT.parent / "kollegin.json"
+other.write_text(_json.dumps({"kind": "profil", "name": "Kollegin", "config_version": 10, "dictionary": {"riba": "X", "Kwick": "Quick"},
+                              "vocabulary": ["Edoxaban"], "prompts": [{"name": "Konsil", "hotkey": ["f9"], "text": "Konsil.", "pin": True}]}),
+                 encoding="utf-8")
+hub.profile_import(str(other), "merge")
+check("Profile: Einfügen bringt nur Neues, überschreibt nichts und sagt, wie viel",
+      ctl.cfg["dictionary"] == {"Riba": "RIVA", "Kwick": "Quick"} and ctl.cfg["vocabulary"] == ["Apixaban", "Edoxaban"]
+      and ctl.cfg["prompts"][-1] == {"name": "Konsil", "hotkey": [], "text": "Konsil.", "pin": False}
+      and "1 im Wörterbuch" in F.people_note.text() and "1 Prompts" in F.people_note.text(), F.people_note.text())
+hub.profile_rename("Station 3", "Station 3 Nacht")
+check("Profile: Umbenennen gilt überall", config.ACTIVE == "Station 3 Nacht" and "Station 3 Nacht" in hub.profile_btn.toolTip()
+      and config.profile_names() == ["Station 3 Nacht"] and "heißt jetzt" in F.people_note.text())
+hub.profile_rename("", "Frau Dr. Sommer")
+check("Profile: Das Profil dieses Rechners bekommt einen Anzeigenamen", config.local_name(ctl.cfg) == "Frau Dr. Sommer"
+      and "Frau Dr. Sommer" in texts(rows()[0]))
+hub.profile_delete("Station 3 Nacht", sure=False)
+check("Profile: Löschen ohne Bestätigung löscht nichts", config.profile_names() == ["Station 3 Nacht"])
+hub.profile_delete("Station 3 Nacht", sure=True)
+settle()
+kept = list((config.DIR / "sicherung").glob("profil-Station 3 Nacht-*.lsprofil"))
+check("Profile: Löschen legt vorher eine Sicherung ab und wechselt auf diesen Rechner",
+      config.profile_names() == [] and config.ACTIVE == "" and len(kept) == 1 and len(rows()) == 1
+      and "Sicherung liegt in" in F.people_note.text() and ctl.cfg["dictionary"] == {"Riba": "RIVA"}, F.people_note.text())
+hub.profile_import(str(kept[0]), "new", "Wieder da")
+check("Profile: Aus der Sicherung lässt sich das gelöschte Profil wieder importieren",
+      config.ACTIVE == "Wieder da" and ctl.cfg["dictionary"].get("Kwick") == "Quick")
+hub.profile_pick("")
+hub.profile_delete("Wieder da", sure=True)
+F.history.click()
+check("Profile: Der Schalter für den Verlauf gilt sofort", ctl.cfg["history_enabled"] is F.history.isChecked())
+F.history.click()
+
+# Wortschatz, Wörterbuch: Lernschalter und das Profil, in das geschrieben wird
+hub.show_page(2)
+hub.pages[2][1].show_tab(0)
+W = hub.pages[2][1].pages[0]
+settle()
+check("Wörterbuch: Der Lernschalter steht auch hier und gilt sofort",
+      W.edits.isChecked() is bool(ctl.cfg.get("learn_edits", True)) and W.badge.text() == "Profil: Frau Dr. Sommer"
+      and "2 Einträge" in W.badge.toolTip(), (W.badge.text(), W.badge.toolTip()))
+W.edits.setChecked(False)
+check("Wörterbuch: Abgeschaltet ist das Lernen aus Verbesserungen aus", ctl.cfg["learn_edits"] is False)
+W.edits.setChecked(True)
+ctl.cfg["dictionary"], ctl.cfg["vocabulary"] = {}, []
+ctl.cfg["profile_label"] = ""
+ctl.apply_cfg = lambda: None
+config.PROFILE_ROOT = None
+hub.profile_refresh()
 
 
 print("FEHLER:" if failed else "ALLES OK", failed or "")

@@ -70,12 +70,24 @@ QFrame#side QPushButton#updateGo:hover { background: #D4FF6A; }
 QFrame#side QPushButton#updateIdle { padding: 7px 12px; font-size: 9pt; color: #8A9096; background: transparent;
                                      border: 1px solid transparent; }
 QFrame#side QPushButton#updateIdle:hover { color: #C9CED4; background: rgba(255, 255, 255, 0.05); }
-QFrame#side QPushButton#profile { padding: 8px 12px; font-size: 9.5pt; color: #D7DBDF; background: rgba(255, 255, 255, 0.04);
-                                  border: 1px solid rgba(255, 255, 255, 0.10); }
+QFrame#side QPushButton#profile { padding: 7px 10px; font-size: 9.5pt; font-weight: 600; color: #E6E9EC;
+                                  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14); }
 QFrame#side QPushButton#profile:hover { background: rgba(255, 255, 255, 0.08); }
 QFrame#side QPushButton#profile::menu-indicator { image: none; width: 0; }
 QFrame#card { background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 18px; }
 QFrame#card QWidget { background: transparent; }
+QFrame#unsaved { background: rgba(198, 255, 61, 0.07); border: 1px solid rgba(198, 255, 61, 0.30); border-radius: 12px; }
+QFrame#card QFrame#person { background: rgba(0, 0, 0, 0.18); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; }
+QFrame#card QFrame#personOn { background: rgba(198, 255, 61, 0.06); border: 1px solid rgba(198, 255, 61, 0.30); border-radius: 12px; }
+QLabel#strong, QFrame#card QLabel#strong { font-weight: 600; }
+QLabel#chipOn, QFrame#card QLabel#chipOn { background: #1D2A0B; color: #C6FF3D; border: 1px solid #3C5412; border-radius: 9px;
+                                           padding: 1px 8px; font-size: 8.5pt; font-weight: 600; }
+QLabel#badge { color: #9AA0A6; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 3px 10px; font-size: 9pt; }
+QRadioButton { background: transparent; spacing: 9px; }
+QRadioButton::indicator { width: 14px; height: 14px; border: 1px solid rgba(255, 255, 255, 0.30); border-radius: 8px;
+                          background: rgba(0, 0, 0, 0.30); }
+QRadioButton::indicator:checked { width: 8px; height: 8px; border: 4px solid #2C3D0F; background: #C6FF3D; }
+QRadioButton:disabled { color: #6A6F75; }
 QFrame#row { background: transparent; border: none; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 QFrame#row:hover { background: rgba(255, 255, 255, 0.04); }
 QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QFrame#card QLineEdit, QFrame#card QPlainTextEdit,
@@ -240,6 +252,35 @@ def glyph(kind, color):
 
 
 FONT = ["Space Grotesk", "Segoe UI Variable Display", "Segoe UI"]     # Überschriften und Zeit; Space Grotesk liegt bei
+
+
+def initials(name) -> str:
+    """Bis zu zwei Zeichen für das runde Zeichen eines Profils: „Cem Özel“ wird CÖ, „Station 3 Nacht“ wird S3."""
+    words = [w for w in re.split(r"[\s._,;()/\\-]+", str(name)) if w]
+    return "".join(w[0] for w in words[:2]).upper() or "?"
+
+
+def avatar(name, px=22, on=True):
+    """Rundes Zeichen mit den Anfangsbuchstaben eines Profils; das gewählte in der Akzentfarbe."""
+    scale = 4
+    pm = QtGui.QPixmap(px * scale, px * scale)
+    pm.fill(Qt.transparent)
+    p = QtGui.QPainter(pm)
+    p.setRenderHint(QtGui.QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QtGui.QColor("#C6FF3D") if on else QtGui.QColor(255, 255, 255, 34))
+    p.drawEllipse(0, 0, px * scale, px * scale)
+    text = initials(name)
+    font = QtGui.QFont()
+    font.setFamilies(FONT)
+    font.setPixelSize(int(px * scale * (0.44 if len(text) > 1 else 0.52)))
+    font.setWeight(QtGui.QFont.DemiBold)
+    p.setFont(font)
+    p.setPen(QtGui.QColor("#0B0B0B") if on else QtGui.QColor("#D7DBDF"))
+    p.drawText(pm.rect(), Qt.AlignCenter, text)
+    p.end()
+    pm.setDevicePixelRatio(scale)
+    return pm
 
 
 def load_fonts():
@@ -730,6 +771,7 @@ def show_notes(parent, items, version):
 class KeyField(QtWidgets.QLineEdit):
     """Tastenkürzel festlegen: hineinklicken, Kombination drücken, fertig. Entf leert, Esc bricht ab."""
     sig_keys = Signal(object)
+    sig_changed = Signal()               # eine neue Kombination steht im Feld (für Seiten, die sofort speichern)
     IDLE = "Klicken, dann Tasten drücken"
 
     def __init__(self, ctl, single=False, optional=True):
@@ -739,6 +781,8 @@ class KeyField(QtWidgets.QLineEdit):
         self.setReadOnly(hasattr(ctl, "capture_keys"))         # ohne Tastatur-Haken bleibt das Feld zum Tippen
         self.setCursor(Qt.PointingHandCursor)
         self.sig_keys.connect(self._got)                       # die Meldung kommt aus dem Tastatur-Thread
+        if not self.isReadOnly():                              # getippt statt gedrückt: fertig mit Eingabe oder Verlassen
+            self.editingFinished.connect(self.sig_changed.emit)
 
     def mousePressEvent(self, e):
         super().mousePressEvent(e)
@@ -762,10 +806,14 @@ class KeyField(QtWidgets.QLineEdit):
         if keys is None or (not keys and not self.optional):
             return self.setText(self.before)
         self.setText(keys_text(keys[-1:] if self.single else keys))
+        if self.text() != self.before:
+            self.sig_changed.emit()
 
 
 class Page(QtWidgets.QWidget):
     """Seite mit Überschrift, optionalem Erklärtext (als Info-Zeichen) und scrollbarem Inhalt."""
+    sig_dirty = Signal(bool)             # es gibt Änderungen, die noch nicht gespeichert sind (Punkt am Reiter)
+    dirty = False
 
     GUTTER = 14          # Streifen rechts neben dem Inhalt für den Rollbalken: So enden Kopfzeile, Karten und Listen an
                          # derselben Kante, ob eine Seite rollt oder nicht.
@@ -820,6 +868,35 @@ class Page(QtWidgets.QWidget):
             self.head.insertSpacing(self.lead_at, 10)
             self.head.insertWidget(self.lead_at + 1, w)
             self.lead_at += 2
+
+    def unsaved(self, save, discard):
+        """Für Seiten mit Textfeldern: eine schmale Leiste zwischen Kopfzeile und Inhalt. Sie erscheint, sobald etwas
+        von Hand geändert und noch nicht gespeichert ist, und rollt nicht mit: „Speichern“ ist so immer zu sehen.
+        Solange sie da ist, lädt die Seite beim Wiederkommen nicht neu; die Eingaben bleiben stehen."""
+        self.bar = QtWidgets.QFrame(objectName="unsaved")
+        row = hbox(label("Ungespeicherte Änderungen"), None, button("Verwerfen", discard, "ghost"),
+                   button("Speichern", save, "primary"))
+        row.setContentsMargins(14, 6, 6, 6)
+        self.bar.setLayout(row)
+        self.bar.hide()
+        wrap = QtWidgets.QHBoxLayout()
+        wrap.setContentsMargins(0, 0, self.GUTTER, 0)
+        wrap.addWidget(self.bar)
+        self.layout().insertLayout(1, wrap)
+
+    def touch(self, *_):
+        """Etwas wurde von Hand geändert (nicht beim Laden der Seite)."""
+        if not self.dirty and not getattr(self, "loading", False) and hasattr(self, "bar"):
+            self.dirty = True
+            self.bar.show()
+            self.sig_dirty.emit(True)
+
+    def clean(self):
+        """Gespeichert oder verworfen: Die Leiste geht wieder."""
+        if self.dirty:
+            self.dirty = False
+            self.bar.hide()
+            self.sig_dirty.emit(False)
 
     def saved(self, note, text="Gespeichert", ok=True):
         restyle(note, "ok" if ok else "bad")
@@ -1233,7 +1310,12 @@ class MapPage(Page):
             self.ctl.sig_heard.connect(self._heard)
             self.base = QtWidgets.QCheckBox()
             self.base.toggled.connect(self._base)
-            self.body.addWidget(self.base)
+            self.edits = QtWidgets.QCheckBox("Aus meinen Verbesserungen lernen")
+            self.edits.setToolTip(tip("Berichtigst du nach einem Diktat per Taste im eingefügten Text ein Wort, merkt "
+                                      "LocalScribe es sich und trägt es hier ein; rechts unten erscheint „Gelernt“ mit "
+                                      "„Rückgängig“. Derselbe Schalter steht in den Einstellungen, Reiter Diktat."))
+            self.edits.toggled.connect(self._edits)
+            self.body.addLayout(hbox(self.base, self.edits, None, spacing=26))
         self.body.addWidget(self.table, 1)
         row = [button("Hinzufügen", self.add, "primary"), button("Entfernen", self.remove)]
         if learn:
@@ -1241,7 +1323,9 @@ class MapPage(Page):
         if starter:
             row.append(button(starter[0], self._starter))
         self.note = label("", "muted", wrap=True)
-        self.body.addLayout(hbox(*row, (self.note, 1)))
+        self.badge = label("", "badge")                  # in welches Profil hier geschrieben wird
+        self.badge.setMinimumWidth(1)                    # im kleinsten Fenster darf es die Zeile nicht breiter machen
+        self.body.addLayout(hbox(*row, (self.note, 1), self.badge))
 
     def _starter(self):
         """Mitgelieferte Einträge ergänzen; was es schon gibt, bleibt, wie es ist."""
@@ -1306,6 +1390,11 @@ class MapPage(Page):
             self.ctl.cfg["base_dictionary"] = on
             self.ctl.apply_cfg()
 
+    def _edits(self, on):
+        if not self.loading and on != bool(self.ctl.cfg.get("learn_edits", True)):
+            self.ctl.cfg["learn_edits"] = on
+            self.ctl.apply_cfg()
+
     def refresh(self):
         self.loading = True
         if hasattr(self, "base"):
@@ -1314,6 +1403,7 @@ class MapPage(Page):
             self.base.setToolTip(tip(f"{m:,}".replace(",", ".") + " Fachbegriffe werden am Klang erkannt, dazu "
                                      + f"{n:,}".replace(",", ".") + " bekannte Fehlschreibungen."))
             self.base.setChecked(bool(self.ctl.cfg.get("base_dictionary", True)))
+            self.edits.setChecked(bool(self.ctl.cfg.get("learn_edits", True)))
         data = self.ctl.cfg.get(self.key) or {}
         self.table.setRowCount(0)
         for k, v in data.items():
@@ -1321,6 +1411,10 @@ class MapPage(Page):
         if hasattr(self, "base"):                        # eigene Begriffe: nur die Schreibweise, erkannt wird am Klang
             for term in self.ctl.cfg.get("vocabulary") or []:
                 self._append(self.BY_SOUND, term)
+        n, who = self.table.rowCount(), config.ACTIVE or config.local_name(self.ctl.cfg)
+        self.badge.setText(f"Profil: {who}")
+        self.badge.setToolTip(tip(f"Diese Seite gehört zum Profil „{who}“: {n} " + ("Eintrag" if n == 1 else "Einträge")
+                                  + ". Gewechselt wird unten links im Fenster."))
         self.loading = False
 
     BY_SOUND = "(am Klang)"
@@ -1779,7 +1873,7 @@ class VisitPage(Page):
         top.setSpacing(8)
         whole.addLayout(top, 1)
         self.bar = QtWidgets.QWidget()
-        # Sprecher trennen ist die Vorgabe und steht in den Einstellungen (Allgemein), nicht mehr in dieser Leiste
+        # Sprecher trennen ist die Vorgabe und steht in den Einstellungen (Diktat), nicht mehr in dieser Leiste
         self.bar.setLayout(hbox(self.rec, self.load, (self.name, 1), self.split) if handover
                            else hbox(self.rec, self.load, (self.name, 1)))
         self.bar.layout().setContentsMargins(0, 0, 0, 0)     # Leiste, Text und Ergebnis beginnen an derselben Kante
@@ -2230,7 +2324,7 @@ class VisitPage(Page):
             return self.note.setText("Erst aufnehmen, eine Datei laden oder tippen.")
         server = copy.deepcopy(self.ctl.cfg.get("llm") or {})
         if not instruction.strip() or not (server.get("base_url") or "").strip() or not (server.get("model") or "").strip():
-            return self.note.setText("Kein Sprachmodell eingestellt. Unter Einstellungen, LLM, Anbieter und Modell wählen."
+            return self.note.setText("Kein Sprachmodell eingestellt. Unter Einstellungen, KI, Anbieter und Modell wählen."
                                      if instruction.strip() else "Diesen Prompt gibt es nicht mehr.")
         if name in self.waiting:
             return
@@ -2299,7 +2393,7 @@ class VisitPage(Page):
             return self.note.setText("Erst kurz hinschreiben, was aus dem Text werden soll.")
         server = llm.quick(copy.deepcopy(self.ctl.cfg.get("llm") or {}))
         if not (server.get("base_url") or "").strip() or not (server.get("model") or "").strip():
-            return self.note.setText("Kein Sprachmodell eingestellt. Unter Einstellungen, LLM, Anbieter und Modell wählen.")
+            return self.note.setText("Kein Sprachmodell eingestellt. Unter Einstellungen, KI, Anbieter und Modell wählen.")
         if schutz.blocked(server) and self.window().shield_wait(self._spark):
             restyle(self.note, "muted")
             return self.note.setText("Die Namenserkennung wird einmalig geladen. Danach geht es von selbst weiter.")
@@ -2597,7 +2691,7 @@ class VisitPage(Page):
         cfg = copy.deepcopy(self.ctl.cfg)
         server = visite.writer(cfg)
         if not (server.get("base_url") or "").strip() or not (server.get("model") or "").strip():
-            return self.note.setText("Kein Sprachmodell eingestellt. Unter Einstellungen, LLM, Anbieter und Modell wählen.")
+            return self.note.setText("Kein Sprachmodell eingestellt. Unter Einstellungen, KI, Anbieter und Modell wählen.")
         self.saver.stop()
         self._save()
         if self.waiting & {"brief", "jev"}:
@@ -2737,7 +2831,7 @@ class VisitPage(Page):
                 error = result.get("jev_error" if key == "jev" else "error")
                 text = (f"Nicht geklappt: {error}" if error else
                         ("Jev bewertet den Fall …" if key == "jev" else "Das Sprachmodell schreibt …") if part in self.waiting else
-                        "Nur über OpenRouter (Einstellungen, LLM)." if key == "jev" else "Keine Angabe.")
+                        "Nur über OpenRouter (Einstellungen, KI)." if key == "jev" else "Keine Angabe.")
                 box = Box(titles[key])
                 box.add(label(text, "bad" if error else "muted", wrap=True))
             box.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)   # Spalten gleich breit
@@ -3150,7 +3244,7 @@ class TrainPage(Page):
         self.kept.setText(f"{n} Übungs{'satz' if n == 1 else 'sätze'}, {sec / 60:.1f} Minuten".replace(".", ",")
                           + (f", dazu {tests} Prüfsätze" if tests else "")
                           + ". Sie liegen im Datenordner von LocalScribe, verlassen ihn nicht und gehören zu deinem Profil "
-                          "(Einstellungen, „Profil sichern“). Aufgehoben werden nur die erfundenen Sätze dieser Seite, nie "
+                          "(Einstellungen, Reiter Profile). Aufgehoben werden nur die erfundenen Sätze dieser Seite, nie "
                           "Diktate. Ab etwa 30 Minuten lohnt ein Nachtraining des Sprachmodells auf deine Stimme.")
 
     def _pairs(self):
@@ -3286,7 +3380,8 @@ class LlmPage(Page):
         self.ctl = ctl
         self.note = label("")
         self.note.setMinimumWidth(1)          # eine lange Meldung darf die Kopfzeile nicht breiter machen als das Fenster
-        self.lead(button("Speichern", self.save, "primary"), self.note)
+        self.lead(self.note)
+        self.unsaved(self.save, self._discard)            # Anbieter, Schlüssel und Modelle gelten mit „Speichern“
 
         # Verbindung
         self.active = ""                  # Name des gewählten Anbieters; unter diesem Namen liegt sein Schlüssel
@@ -3326,19 +3421,7 @@ class LlmPage(Page):
                             "was selbst ein Fachbegriff ist, ähnlich klingt und keine Zahl ändert. Kostet je Diktat "
                             "eine Anfrage an den Server oben; mit kleinen lokalen Modellen bringt es wenig. Bei "
                             "OpenRouter und Noirdoc nimmt sie immer Gemini 3.1 Flash Lite, damit kein Diktat wartet.")
-        self.body.addWidget(card(
-            self.enabled,
-            self.fix,
-            form(("Anbieter", hbox((self.provider, 1), (self.url, 1), self.delete)),
-                 ("API-Schlüssel", hbox((self.key, 1), button("Entfernen", self.drop_key, "ghost"))),
-                 ("Modell", hbox((self.model, 1), self.advice, self.add, self.drop, self.fetch))),
-            self.where, self.status,
-            self.protect, hbox((self.shield, 1), self.shield_btn)))
-
-        # Visite & Übergabe
-        self.v_prompt = QtWidgets.QPlainTextEdit()
-        self.v_prompt.setMinimumHeight(170)
-        self.v_note = label("", "muted")
+        # Modell für Arztbrief, Visiteneintrag und Übergabe
         self.v_writer = QtWidgets.QComboBox(editable=True)
         for name, model in visite.WRITERS:
             self.v_writer.addItem(name, model)
@@ -3350,44 +3433,56 @@ class LlmPage(Page):
         self.v_writer.activated.connect(lambda _: self.v_writer.lineEdit().setCursorPosition(0))  # Anfang zeigen, nicht das Ende
         self.v_writer.setToolTip("Auswählen oder einen eigenen Modellnamen eintippen. Der Zusatz @low hinter dem Namen lässt "
                                  "ein denkendes Modell bei OpenRouter weniger nachdenken; das macht es deutlich schneller.")
-        self.v_rules = QtWidgets.QPlainTextEdit(placeholderText="Optional: Hausregeln für die Ersteinschätzung, zum Beispiel "
-                                                "Schockraum-Kriterien, Laborprofile, Zuständigkeiten. Jev entscheidet danach, wo sie eine Regel enthalten.")
-        self.v_rules.setFixedHeight(84)
         self.body.addWidget(card(
-            hbox(label("Übergabe", "h2"),
-                 info("Ersteinschätzung und Tages-Check kommen von Jev (TypeSafe, nur über OpenRouter). Arztbrief, "
-                      "Visiteneintrag und Übergabe schreibt ein Sprachmodell über den Anbieter von oben."), None, spacing=8),
-            form(("Modell für Brief und Übergabe", self.v_writer), ("Hausregeln für Jev", self.v_rules)),
-            hbox(label("Prompt für die Notaufnahme", "muted"),
-                 info("Bestimmt, was aus einem Fall erzeugt wird (Arztbrief-Entwurf, Sicherheitsnetz, Rückfragen, Kodierung, "
-                      "Patienteninfo). Die Namen der Felder im JSON-Schema am Ende müssen bleiben, sonst kann LocalScribe "
-                      "das Ergebnis nicht anzeigen. Normalstation und Intensivstation haben eigene, fest eingebaute Prompts."),
+            hbox(label("KI-Nachbearbeitung", "h2"),
+                 info("Beide Schalter gelten sofort. Welches Sprachmodell arbeitet, steht in der Karte darunter."),
                  None, spacing=8),
-            self.v_prompt,
-            hbox(button("Speichern", self._visit_save, name="primary"),
-                 button("Standard wiederherstellen", self._visit_reset), None, self.v_note)))
+            self.enabled,
+            self.fix))
+        self.body.addWidget(card(
+            hbox(label("Anbieter und Modell", "h2"),
+                 info("Funktioniert mit jedem Server, der die OpenAI-Schnittstelle spricht: auf diesem Rechner oder bei "
+                      "einem Anbieter deiner Wahl. Der Schlüssel liegt im Schlüsselspeicher von Windows, in keiner Datei. "
+                      "Änderungen in dieser Karte gelten mit „Speichern“ in der Leiste, die dann oben erscheint."),
+                 None, spacing=8),
+            form(("Anbieter", hbox((self.provider, 1), (self.url, 1), self.delete)),
+                 ("API-Schlüssel", hbox((self.key, 1), button("Entfernen", self.drop_key, "ghost"))),
+                 ("Modell", hbox((self.model, 1), self.advice, self.add, self.drop, self.fetch))),
+            self.where, self.status,
+            form(("Modell für Brief und Übergabe", hbox((self.v_writer, 1), info(
+                "Ersteinschätzung und Tages-Check kommen von Jev (TypeSafe, nur über OpenRouter). Arztbrief, "
+                "Visiteneintrag und Übergabe schreibt dieses Sprachmodell über den Anbieter von oben. Die Texte "
+                "dazu stehen im Reiter Prompts."))))))
+        self.body.addWidget(card(
+            hbox(label("Schutz vor dem Versand", "h2"), info("Gilt sofort."), None, spacing=8),
+            self.protect, hbox((self.shield, 1), self.shield_btn)))
+        for box in (self.enabled, self.fix, self.protect):
+            box.clicked.connect(self._flag)               # ein Klick gilt sofort
+        for sig in (self.provider.activated, self.url.textEdited, self.key.textEdited, self.model.activated,
+                    self.v_writer.activated, self.v_writer.lineEdit().textEdited):
+            sig.connect(self.touch)
 
         self.body.addStretch(1)
         self.sig_models.connect(self._models)
         self.sig_shield.connect(self._shield_progress)
 
-    def _visit_save(self):
-        text = self.v_prompt.toPlainText().strip()
-        self.ctl.cfg["visite_prompt"] = "" if text == visite.PROMPT.strip() else text
-        self.ctl.cfg["visite_model"] = self._writer_value()
-        self.ctl.cfg["visite_rules"] = self.v_rules.toPlainText().strip()
+    def _flag(self, *_):
+        """Die drei Schalter gelten sofort. Anbieter, Schlüssel und Modell bleiben dabei, wie sie gespeichert sind."""
+        l = self.ctl.cfg["llm"]
+        l["enabled"], l["protect"] = self.enabled.isChecked(), self.protect.isChecked()
+        self.ctl.cfg["llm_fix"] = self.fix.isChecked()
         self.ctl.apply_cfg()
-        self.saved(self.v_note)
+        self.saved(self.note)
+
+    def _discard(self):
+        self.clean()
+        self.refresh()
 
     def _writer_value(self) -> str:
         """Gewähltes Modell für Brief und Übergabe: der Wert des Eintrags oder der eingetippte Name."""
         text = self.v_writer.currentText().strip()
         i = self.v_writer.findText(text)
         return self.v_writer.itemData(i) if i >= 0 else text
-
-    def _visit_reset(self):
-        self.v_prompt.setPlainText(visite.PROMPT)
-        self._visit_save()
 
     # ----- gespeicherte Anbieter
     def _profiles(self):
@@ -3517,12 +3612,14 @@ class LlmPage(Page):
         if name not in self._own():
             self.ctl.cfg.setdefault("llm_models", {}).setdefault(llm.host_of(self.url.text()), []).append(name)
         self._fill_models(name)
+        self.touch()
 
     def _drop_model(self):
         name = self.model_name()
         if name in self._own():
             self._own().remove(name)
             self._fill_models("")
+            self.touch()
 
     def _home(self, name) -> str:
         """Adresse, zu der der gespeicherte Schlüssel dieses Anbieters gehört."""
@@ -3560,6 +3657,7 @@ class LlmPage(Page):
             self.ctl.cfg["llm"]["profile"] = ""
         self.active = ""
         self.ctl.apply_cfg()
+        self.clean()
         self.refresh()
         self.saved(self.note, f"„{name}“ gelöscht")
 
@@ -3601,7 +3699,6 @@ class LlmPage(Page):
     def refresh(self):
         self._migrate()
         cfg = self.ctl.cfg
-        self.v_prompt.setPlainText(visite.prompt(cfg))
         chosen = cfg.get("visite_model") or ""
         i = self.v_writer.findData(chosen)
         if i >= 0:
@@ -3609,7 +3706,6 @@ class LlmPage(Page):
         else:
             self.v_writer.setEditText(chosen)
         self.v_writer.lineEdit().setCursorPosition(0)
-        self.v_rules.setPlainText(cfg.get("visite_rules") or "")
         l = cfg["llm"]
         self.active = l.get("profile") or ""
         self.protect.setChecked(bool(l.get("protect", True)))
@@ -3650,7 +3746,9 @@ class LlmPage(Page):
             if p["name"] == self.active:
                 p.update(base_url=self.ctl.cfg["llm"]["base_url"], model=self.ctl.cfg["llm"]["model"])
         self.ctl.cfg["llm_fix"] = self.fix.isChecked()
+        self.ctl.cfg["visite_model"] = self._writer_value()
         self.ctl.apply_cfg()
+        self.clean()
         self.refresh()
         self.saved(self.note)
         if typed:                                  # ein neuer Schlüssel zeigt gleich, ob er gilt
@@ -3730,20 +3828,20 @@ def wrapped(layout):
 
 
 class PromptPage(Page):
-    """Einstellungen, Reiter Prompts: die Sammlung, wo jeder Prompt erscheint, und welche Menüpunkte links stehen."""
+    """Einstellungen, Reiter Prompts: die Sammlung, wo jeder Prompt erscheint, und die Texte für die Übergabe."""
     sig_test = Signal(str, str, float)
     sig_spark = Signal(str, str, int)                   # ausformulierte Anweisung, Fehler, Zeile des Prompts
-    MENU = ("Verlauf", "Übergabe", "Wortschatz")        # abwählbar; Aufnahme und Einstellungen bleiben immer
 
     def __init__(self, ctl):
         super().__init__("Prompts",
                          "Ein Prompt wendet eine Anweisung auf ein Transkript an. Prompts stehen im Verlauf unter „KI“ und "
                          "dort, wo du sie hier ankreuzt. Mit einer Halte-Taste wendet sich ein Prompt gleich beim Diktieren an.")
         self.ctl = ctl
-        self.prompts, self.current = [], -1
+        self.prompts, self.current, self.loading = [], -1, False
         self.note = label("")
         self.note.setMinimumWidth(1)          # eine lange Meldung darf die Kopfzeile nicht breiter machen als das Fenster
-        self.lead(button("Speichern", self.save, "primary"), self.note)
+        self.lead(self.note)
+        self.unsaved(self.save, self._discard)
         self.list = QtWidgets.QListWidget()
         self.list.setFixedWidth(210)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -3781,15 +3879,6 @@ class PromptPage(Page):
         right = form(("Name", self.name), ("Halte-Taste", self.hotkey), (cap, self.text), ("Zeigen", shows))
         self.body.addWidget(card(hbox(left, (wrapped(right), 1), spacing=16), form(("Bei jedem Diktat", self.auto))))
 
-        # Menüpunkte links
-        self.menu = {name: QtWidgets.QCheckBox(name) for name in self.MENU}
-        self.body.addWidget(card(
-            hbox(label("Anzeigen", "h2"),
-                 info("Abgewählt verschwinden Verlauf und Wortschatz aus der Leiste links und die Auswahl „Übergabe“ von "
-                      "der Seite Aufnahme. Aufnahme und Einstellungen bleiben immer."),
-                 None, spacing=8),
-            hbox(*self.menu.values(), None, spacing=26)))
-
         # Ausprobieren
         self.sample = QtWidgets.QPlainTextEdit(
             "Ähm, also ich wollte nur kurz sagen, dass wir uns morgen, also am Dienstag, "
@@ -3801,10 +3890,33 @@ class PromptPage(Page):
         self.try_note = label("", "muted")
         self.body.addWidget(card(
             hbox(label("Ausprobieren", "h2"),
-                 info("Wendet den links gewählten Prompt auf den Beispieltext an, mit dem Sprachmodell aus dem Reiter LLM."),
+                 info("Wendet den links gewählten Prompt auf den Beispieltext an, mit dem Sprachmodell aus dem Reiter KI."),
                  None, spacing=8),
             self.sample, hbox(self.try_btn, self.try_note, None), self.result))
+
+        # Übergabe: Prompt für die Notaufnahme und Hausregeln
+        self.v_prompt = QtWidgets.QPlainTextEdit()
+        self.v_prompt.setMinimumHeight(170)
+        self.v_rules = QtWidgets.QPlainTextEdit(placeholderText="Optional: Hausregeln für die Ersteinschätzung, zum Beispiel "
+                                                "Schockraum-Kriterien, Laborprofile, Zuständigkeiten. Jev entscheidet danach, wo sie eine Regel enthalten.")
+        self.v_rules.setFixedHeight(84)
+        self.body.addWidget(card(
+            hbox(label("Übergabe", "h2"),
+                 info("Ersteinschätzung und Tages-Check kommen von Jev (TypeSafe, nur über OpenRouter). Arztbrief, "
+                      "Visiteneintrag und Übergabe schreibt ein Sprachmodell; welches, steht im Reiter KI."), None, spacing=8),
+            form(("Hausregeln für Jev", self.v_rules)),
+            hbox(label("Prompt für die Notaufnahme", "muted"),
+                 info("Bestimmt, was aus einem Fall erzeugt wird (Arztbrief-Entwurf, Sicherheitsnetz, Rückfragen, Kodierung, "
+                      "Patienteninfo). Die Namen der Felder im JSON-Schema am Ende müssen bleiben, sonst kann LocalScribe "
+                      "das Ergebnis nicht anzeigen. Normalstation und Intensivstation haben eigene, fest eingebaute Prompts."),
+                 None, spacing=8),
+            self.v_prompt,
+            hbox(button("Standard wiederherstellen", self._visit_reset), None)))
         self.body.addStretch(1)
+        for sig in (self.name.textEdited, self.hotkey.sig_changed, self.text.textChanged, self.on_record.clicked,
+                    self.on_list.clicked, self.on_pin.clicked, self.auto.activated, self.v_prompt.textChanged,
+                    self.v_rules.textChanged):
+            sig.connect(self.touch)
         self.sig_test.connect(self._tested)
         self.sig_spark.connect(self._sparked)
 
@@ -3816,7 +3928,7 @@ class PromptPage(Page):
             return self.saved(self.note, "Erst Stichworte oder einen Prompt in das Feld schreiben.", ok=False)
         server = copy.deepcopy(self.ctl.cfg.get("llm") or {})
         if not (server.get("base_url") or "").strip() or not (server.get("model") or "").strip():
-            return self.saved(self.note, "Kein Sprachmodell eingestellt: im Reiter LLM Anbieter und Modell wählen.", ok=False)
+            return self.saved(self.note, "Kein Sprachmodell eingestellt: im Reiter KI Anbieter und Modell wählen.", ok=False)
         if schutz.blocked(server) and self.window().shield_wait(self._spark):
             restyle(self.note, "muted")
             return self.note.setText("Die Namenserkennung wird einmalig geladen. Danach geht es von selbst weiter.")
@@ -3852,7 +3964,7 @@ class PromptPage(Page):
         self.note.setText("Ausformuliert, noch nicht gespeichert. Strg + Z holt den alten Text zurück.")
 
     def refresh(self):
-        cfg = self.ctl.cfg
+        cfg, self.loading = self.ctl.cfg, True
         self.prompts = copy.deepcopy(cfg.get("prompts") or [])
         self.current = -1
         self.list.clear()
@@ -3861,9 +3973,16 @@ class PromptPage(Page):
         self._fill_auto(cfg["llm"].get("auto_prompt") or "")
         self.list.setCurrentRow(0 if self.prompts else -1)
         self._enable_form(bool(self.prompts))
-        hidden = cfg.get("menu_hidden") or []
-        for name, box in self.menu.items():
-            box.setChecked(name not in hidden)
+        self.v_prompt.setPlainText(visite.prompt(cfg))
+        self.v_rules.setPlainText(cfg.get("visite_rules") or "")
+        self.loading = False
+
+    def _discard(self):
+        self.clean()
+        self.refresh()
+
+    def _visit_reset(self):
+        self.v_prompt.setPlainText(visite.PROMPT)
 
     def save(self):
         if not self._commit():
@@ -3874,11 +3993,14 @@ class PromptPage(Page):
         cfg = self.ctl.cfg
         cfg["prompts"] = copy.deepcopy(self.prompts)
         cfg["llm"]["auto_prompt"] = self.auto.currentData() or ""
-        cfg["menu_hidden"] = [name for name, box in self.menu.items() if not box.isChecked()]
+        text = self.v_prompt.toPlainText().strip()
+        cfg["visite_prompt"] = "" if text == visite.PROMPT.strip() else text
+        cfg["visite_rules"] = self.v_rules.toPlainText().strip()
         self.ctl.apply_cfg()
         if hasattr(self.window(), "rebuild_nav"):
             self.window().rebuild_nav()
         selected = self.current
+        self.clean()
         self.refresh()
         self.list.setCurrentRow(selected)
         self.saved(self.note)
@@ -3919,6 +4041,7 @@ class PromptPage(Page):
             self.list.blockSignals(False)
             return
         self.current = row
+        was, self.loading = self.loading, True           # das Formular füllen ist keine Änderung von Hand
         if 0 <= row < len(self.prompts):
             p = self.prompts[row]
             self._enable_form(True)
@@ -3930,6 +4053,7 @@ class PromptPage(Page):
             self.on_pin.setChecked(bool(p.get("pin")))
         else:
             self._enable_form(False)
+        self.loading = was
 
     def _rename(self, text):
         if self.list.currentItem():
@@ -3947,6 +4071,7 @@ class PromptPage(Page):
         self.list.setCurrentRow(len(self.prompts) - 1)
         self.name.setFocus()
         self.name.selectAll()
+        self.touch()
 
     def del_prompt(self):
         row = self.list.currentRow()
@@ -3957,6 +4082,7 @@ class PromptPage(Page):
         self.list.takeItem(row)
         self.list.setCurrentRow(min(row, len(self.prompts) - 1))
         self._enable_form(bool(self.prompts))
+        self.touch()
 
     def try_prompt(self):
         instruction = self.text.toPlainText().strip()
@@ -3982,12 +4108,17 @@ class PromptPage(Page):
 
 # ---------------------------------------------------------------- Einstellungen
 class SettingsPage(Page):
+    """Einstellungen, Reiter Diktat: Sprachmodell, Tasten, Mikrofon, Text, Handy als Mikrofon. Was hier geändert wird,
+    gilt sofort und ist gespeichert. Nur das Sprachmodell wechselt erst mit „Übernehmen“, weil der Wechsel das
+    Diktieren kurz anhält."""
+
     def __init__(self, ctl):
-        super().__init__("Einstellungen")
-        self.ctl = ctl
+        super().__init__("Einstellungen", "Was du hier änderst, gilt sofort und ist gespeichert. Nur das Sprachmodell "
+                                          "wechselt erst mit „Übernehmen“.")
+        self.ctl, self.loading = ctl, False
         self.note = label("")
         self.note.setMinimumWidth(1)          # eine lange Meldung darf die Kopfzeile nicht breiter machen als das Fenster
-        self.lead(button("Speichern", self.save, "primary"), self.note)
+        self.lead(self.note)
         self.hold = KeyField(ctl, optional=False)
         self.lock = KeyField(ctl, single=True)
         self.paste = KeyField(ctl)
@@ -4006,7 +4137,7 @@ class SettingsPage(Page):
                                   "ähnlich klingt, kommt es ins Wörterbuch oder in den eigenen Wortschatz; rechts unten erscheint "
                                   "„Gelernt“ mit „Rückgängig“. Der gelesene Text wird nicht gespeichert und verlässt den Rechner "
                                   "nicht. Kennwortfelder werden nicht gelesen; erkennt die App einen Namen, lernt sie ihn nicht. Nicht jedes Programm lässt "
-                                  "sich mitlesen."))
+                                  "sich mitlesen. Derselbe Schalter steht unter Wortschatz, Wörterbuch."))
         self.clip = Check("Zwischenablage nach dem Einfügen wiederherstellen")
         self.warm = Check("Mikrofon offen halten: Diktat startet ohne Verzögerung, die erste Silbe geht nicht verloren")
         self.signs = Check("Satzzeichen diktieren: „Punkt“, „Komma“, „Doppelpunkt“, „neue Zeile“, „neuer Absatz“ werden zu Zeichen")
@@ -4016,14 +4147,23 @@ class SettingsPage(Page):
         self.warm.setToolTip("Das Mikrofon bleibt geöffnet, solange LocalScribe läuft (Windows zeigt das Mikrofon-Symbol). "
                              "Außerhalb eines Diktats wird nur die letzte Viertelsekunde im Arbeitsspeicher gehalten.")
         self.phone = Check("Handy als Mikrofon: Telefon im selben WLAN nimmt auf, der Text erscheint hier")
-        self.auto = Check("Mit Windows starten")
-        self.history = Check("Verlauf führen (auf gemeinsam genutzten Windows-Konten ausschalten)")
-        self.days = QtWidgets.QSpinBox(minimum=0, maximum=3650, suffix=" Tage", specialValueText="nie löschen")
-        self.days.setFixedWidth(150)
         self.model = QtWidgets.QComboBox()
         for key, m in config.MODELS.items():
             self.model.addItem(m["label"], key)
         self.model_dir = QtWidgets.QLineEdit(placeholderText="leer: Modelle liegen beim Programm oder in deinem Konto")
+        self.model_note = Note()
+        self.body.addWidget(card(
+            head("Tasten", "In ein Feld klicken und die gewünschte Kombination drücken: Sie gilt sofort. Eine einzelne "
+                 "Taste wie Strg startet nach kurzem Halten; Strg+C, Strg+Klick und andere Kürzel funktionieren "
+                 "weiter wie gewohnt. Esc bricht eine laufende Aufnahme ab. Die Tasten gehören zu deinem Profil."),
+            form(("Diktieren (halten)", self.hold), ("Freihand (dazu drücken)", self.lock),
+                 ("Letzten Text einfügen", self.paste),
+                 ("Nächste Sprungmarke [ ]", self.field),
+                 ("Zielfenster merken / lösen", self.target)),
+            ))
+        self.body.addWidget(card(label("Mikrofon und Ton", "h2"), form(("Mikrofon", self.mic)),
+                                 self.sounds, self.mute, self.warm))
+        self.body.addWidget(card(label("Text und Lernen", "h2"), self.signs, self.learn, self.clip, self.speakers))
         self.body.addWidget(card(
             head("Sprachmodell", "Deutsch ist für Diktate und Gespräche auf Deutsch gedacht; dafür gelten das medizinische "
                  "Basiswörterbuch und die deutsche Nachbearbeitung. Mehrsprachig erkennt die gesprochene Sprache "
@@ -4031,61 +4171,323 @@ class SettingsPage(Page):
                  "Optional: ein gemeinsamer Ordner mit den Sprachmodellen, zum Beispiel auf einem Netzlaufwerk. "
                  "Gemeint ist der Ordner „modelle“ aus dem Komplettpaket. Dann braucht nicht jeder Programmordner "
                  "sein eigenes Modell. Ohne Einstellung geht dasselbe, wenn ein Ordner „modelle“ direkt neben den "
-                 "Programmordnern liegt. Gilt ab dem nächsten Start."), form(("Modell", self.model)),
-                        form(("Modellordner", hbox(self.model_dir, button("Ordner wählen …", self._pick_models)))),
-            ))
+                 "Programmordnern liegt. Der Ordner gilt ab dem nächsten Start.\n\n"
+                 "Modell und Ordner gelten erst mit „Übernehmen“: Der Wechsel hält das Diktieren kurz an."),
+            form(("Modell", self.model)),
+            form(("Modellordner", hbox(self.model_dir, button("Ordner wählen …", self._pick_models)))),
+            hbox(button("Übernehmen", self.save_model), (self.model_note, 1))))
         self.body.addWidget(card(
-            head("Tasten", "In ein Feld klicken und die gewünschte Kombination drücken, dann oben „Speichern“. Eine einzelne "
-                 "Taste wie Strg startet nach kurzem Halten; Strg+C, Strg+Klick und andere Kürzel funktionieren "
-                 "weiter wie gewohnt. Esc bricht eine laufende Aufnahme ab."),
-            form(("Diktieren (halten)", self.hold), ("Freihand (dazu drücken)", self.lock),
-                 ("Letzten Text einfügen", self.paste),
-                 ("Nächste Sprungmarke [ ]", self.field),
-                 ("Zielfenster merken / lösen", self.target)),
-            ))
-        self.body.addWidget(card(label("Aufnahme", "h2"), form(("Mikrofon", self.mic)),
-                                 self.sounds, self.mute, self.learn, self.clip, self.warm, self.signs, self.speakers))
-        self.body.addWidget(card(
-            head("Handy als Mikrofon", "Einschalten, speichern, dann den QR-Code mit dem Telefon scannen. Das Telefon zeigt einmal eine "
+            head("Handy als Mikrofon", "Einschalten, dann den QR-Code mit dem Telefon scannen. Das Telefon zeigt einmal eine "
                  "Zertifikatswarnung (die Seite kommt von diesem Rechner, nicht aus dem Internet): „Erweitert“ und "
                  "„Trotzdem öffnen“. Fragt Windows beim Einschalten nach der Firewall, den Zugriff im privaten Netz "
                  "erlauben. Der Ton geht nur vom Telefon zu diesem Rechner und wird nicht gespeichert."), self.phone,
                         hbox(button("QR-Code zeigen", self.show_qr), None)))
-        self.body.addWidget(card(head("Verlauf und Start", "Tonaufnahmen werden nie aufbewahrt: Diktate per Taste bleiben im Arbeitsspeicher, "
-                                      "lange Aufnahmen werden nach dem Transkribieren gelöscht."),
-                                 self.history, form(("Einträge löschen nach", hbox(self.days, None))),
-                                                                  self.auto,
-                                 hbox(button("Verknüpfungen auf Desktop und im Startmenü anlegen", self.shortcuts),
-                                      None)))
-        self.own_note = label("", "muted", wrap=True)
+        self.body.addStretch(1)
+        for box in (self.sounds, self.mute, self.learn, self.clip, self.warm, self.signs, self.speakers, self.phone):
+            box.clicked.connect(self.save)                # ein Klick gilt sofort
+        for keys in (self.hold, self.lock, self.paste, self.field, self.target):
+            keys.sig_changed.connect(self.save)
+        self.mic.activated.connect(self.save)
+
+    def _pick_models(self):
+        path = QtWidgets.QFileDialog.getExistingDirectory(self, "Ordner mit den Sprachmodellen", self.model_dir.text())
+        if path:
+            self.model_dir.setText(os.path.normpath(path))
+
+    def save_model(self):
+        """Sprachmodell und Modellordner übernehmen. Das Modell lädt im Hintergrund; bis dahin ruht das Diktieren."""
+        choice = self.model.currentData()
+        if choice != self.ctl.cfg.get("model_choice", "de") and (not self.ctl.ready or self.window().busy()):
+            return self.saved(self.model_note, "Das Sprachmodell lässt sich erst wechseln, wenn nichts mehr läuft.", ok=False)
+        self.ctl.cfg.update(model_choice=choice, model_dir=self.model_dir.text().strip())
+        self.ctl.apply_cfg()
+        self.saved(self.model_note, "Übernommen")
+
+    def refresh(self):
+        cfg, self.loading = self.ctl.cfg, True
+        self.hold.setText(keys_text(cfg["hotkey_hold"]))
+        self.model.setCurrentIndex(max(0, self.model.findData(cfg.get("model_choice", "de"))))
+        self.model_dir.setText(cfg.get("model_dir") or "")
+        self.lock.setText(keys_text([cfg["hotkey_lock"]] if cfg.get("hotkey_lock") else []))
+        self.paste.setText(keys_text(cfg.get("hotkey_paste_last") or []))
+        self.field.setText(keys_text(cfg.get("hotkey_next_field") or []))
+        self.target.setText(keys_text(cfg.get("hotkey_target") or []))
+        self.mic.clear()
+        self.mic.addItem("Standardgerät", None)
+        for name in self.ctl.input_devices():
+            self.mic.addItem(name, name)
+        chosen = cfg.get("microphone")
+        if chosen and self.mic.findData(chosen) < 0:      # gewählt, aber gerade nicht da: die Wahl bleibt erhalten
+            self.mic.addItem(f"{chosen} (nicht angeschlossen)", chosen)
+        self.mic.setCurrentIndex(max(0, self.mic.findData(chosen)))
+        self.sounds.setChecked(bool(cfg.get("sounds")))
+        self.mute.setChecked(bool(cfg.get("mute_others")))
+        self.learn.setChecked(bool(cfg.get("learn_edits")))
+        self.clip.setChecked(bool(cfg.get("restore_clipboard", True)))
+        self.warm.setChecked(bool(cfg.get("mic_warm")))
+        self.signs.setChecked(bool(cfg.get("spoken_punctuation")))
+        self.speakers.setChecked(bool(cfg.get("speakers")))
+        self.phone.setChecked(bool((cfg.get("phone") or {}).get("enabled")))
+        self.loading = False
+
+    def show_qr(self):
+        server = self.ctl.phone
+        if not server:
+            return self.saved(self.note, "Erst „Handy als Mikrofon“ ankreuzen.", ok=False)
+        box = QtWidgets.QDialog(self)
+        box.setWindowTitle("Handy als Mikrofon")
+        lay = QtWidgets.QVBoxLayout(box)
+        pic = QtGui.QPixmap()
+        pic.loadFromData(handy.qr_png(server.url()))
+        code = QtWidgets.QLabel()
+        code.setPixmap(pic)
+        code.setAlignment(QtCore.Qt.AlignCenter)
+        lay.addWidget(code)
+        lay.addWidget(label("1. Telefon ins selbe WLAN wie diesen Rechner.\n2. Mit der Kamera den Code scannen.\n"
+                            "3. Warnung bestätigen: „Erweitert“, „Trotzdem öffnen“.\n"
+                            "4. „Aufnehmen“ tippen, sprechen, „Stopp“ tippen. Der Text landet dort, wo am Rechner "
+                            "der Cursor steht (oder im Zielfenster).", wrap=True))
+        link = QtWidgets.QLineEdit(server.url())
+        link.setReadOnly(True)
+        lay.addWidget(link)
+        box.exec()
+
+    def save(self, *_):
+        """Alles auf dieser Seite außer dem Sprachmodell speichern und sofort wirksam machen."""
+        if self.loading:
+            return
+        hold = self.ctl.parse_keys(self.hold.text())
+        lock = self.ctl.parse_keys(self.lock.text())
+        paste = self.ctl.parse_keys(self.paste.text())
+        field = self.ctl.parse_keys(self.field.text())
+        target = self.ctl.parse_keys(self.target.text())
+        if not hold or lock is None or paste is None or field is None or target is None or len(lock) > 1:
+            return self.saved(self.note, "Eine Taste ist unbekannt oder das Diktier-Kürzel fehlt.", ok=False)
+        self.ctl.cfg.update(hotkey_hold=hold, hotkey_lock=lock[0] if lock else "", hotkey_paste_last=paste, hotkey_next_field=field,
+                            hotkey_target=target,
+                            microphone=self.mic.currentData(), sounds=self.sounds.isChecked(), mute_others=self.mute.isChecked(), learn_edits=self.learn.isChecked(),
+                            restore_clipboard=self.clip.isChecked(), mic_warm=self.warm.isChecked(),
+                            spoken_punctuation=self.signs.isChecked(), speakers=self.speakers.isChecked())
+        phone = dict(self.ctl.cfg.get("phone") or {})
+        phone.update(enabled=self.phone.isChecked(), token=phone.get("token") or secrets.token_urlsafe(9),
+                     port=phone.get("port") or handy.PORT)
+        self.ctl.cfg["phone"] = phone
+        self.ctl.apply_cfg()
+        self.saved(self.note)
+
+
+class ProfilePage(Page):
+    """Einstellungen, Reiter Profile: wer hier diktiert, Profile als Datei, Sicherung aller Einstellungen, Verlauf und
+    der Ort der eigenen Daten."""
+
+    def __init__(self, ctl):
+        super().__init__("Einstellungen")
+        self.ctl, self.loading = ctl, False
+        self.note = label("")
+        self.note.setMinimumWidth(1)
+        self.lead(self.note)
+        self.rows = QtWidgets.QVBoxLayout()
+        self.rows.setSpacing(8)
+        self.people_note = label("", "muted", wrap=True)
+        self.people_note.hide()
+        self.new_btn = button("Neues Profil …", lambda: self.window().profile_new(), "primary")
         self.body.addWidget(card(
-            head("Eigene Daten", "Einstellungen, Verlauf, Wörterbuch und alles Gelernte liegen in deinem Windows-Konto. Teilen sich "
-                 "mehrere ein Konto, teilen sie auch das. Wer seine eigene Fassung will, legt die Daten in diesen "
-                 "Programmordner: Dann gehört zu jedem Programmordner ein eigener Wortschatz, ein eigener Verlauf "
-                 "und eigene Einstellungen. Nur in einem Ordner sinnvoll, den nur du öffnen kannst, denn dort "
-                 "liegen dann auch Verlauf und Fälle."),
-                        hbox(button("Daten in diesem Programmordner ablegen", self._own), None),
-            self.own_note))
+            head("Profile", "Ein Profil gehört einer Person: Wörterbuch, Wortschatz, gelernte Berichtigungen, Textbausteine, "
+                 "Prompts, Tasten und Stimmaufnahmen. Das erste hast du von selbst: Es gehört zu deinem Windows-Konto "
+                 "auf diesem Rechner. Weitere Profile liegen im Programmordner unter „profile“ und folgen ihrer Person an "
+                 "jeden Rechner, der LocalScribe von dort startet, zum Beispiel über ein Netzlaufwerk. So hat an einem "
+                 "gemeinsamen Arbeitsplatz jede Person ihren eigenen Wortschatz. Profile haben kein Passwort; Verlauf, "
+                 "Fälle und Schlüssel bleiben auf dem jeweiligen Rechner. Gewechselt wird hier oder unten links im Fenster.\n\n"
+                 "„Exportieren“ schreibt ein Profil in eine Datei, zum Mitnehmen an einen anderen Rechner oder zum "
+                 "Weitergeben: Darin steht nichts vom Gerät, kein Verlauf und kein Schlüssel. „Importieren“ legt daraus "
+                 "ein neues Profil an, fügt nur Neues in das gewählte ein oder ersetzt es."),
+            self.rows,
+            flow(self.new_btn, button("Profil importieren …", lambda: self.window().profile_import())),
+            self.people_note))
+        self.history = Check("Verlauf führen (auf gemeinsam genutzten Windows-Konten ausschalten)")
+        self.days = QtWidgets.QSpinBox(minimum=0, maximum=3650, suffix=" Tage", specialValueText="nie löschen")
+        self.days.setFixedWidth(150)
+        self.body.addWidget(card(head("Verlauf", "Der Verlauf rettet einen Text, der im falschen Fenster gelandet ist. Er liegt "
+                                      "auf diesem Rechner im Windows-Konto und gehört zu keinem Profil. Tonaufnahmen werden nie "
+                                      "aufbewahrt: Diktate per Taste bleiben im Arbeitsspeicher, lange Aufnahmen werden nach "
+                                      "dem Transkribieren gelöscht. Beides gilt sofort."),
+                                 self.history, form(("Einträge löschen nach", hbox(self.days, None)))))
         self.keep_note = label("", "muted", wrap=True)
         self.body.addWidget(card(
-            head("Profil sichern", "Dein Profil in eine Datei schreiben und daraus zurückholen, etwa für einen anderen Rechner: Wörterbuch, "
-                 "gelernter Wortschatz, Textbausteine, Prompts, Tasten, Server und die Stimmaufnahmen aus dem "
-                 "Stimmtraining. Updates fassen das Profil nicht an; vor jedem Wechsel der Fassung legt LocalScribe "
-                 "zusätzlich eine Kopie der Einstellungen ab (Ordner „sicherung“, die letzten zehn). API-Schlüssel "
-                 "stehen nicht in der Datei: Die liegen im Schlüsselspeicher von Windows."),
-            flow(button("Profil sichern …", self._keep), button("Profil zurückholen …", self._bring),
+            head("Sicherung", "Alle Einstellungen in eine Datei schreiben und daraus zurückholen: zum Profil dazu auch "
+                 "Mikrofon, Sprachmodell, Anbieter und Schalter dieses Rechners, mit den Stimmaufnahmen. Gedacht für "
+                 "denselben Rechner oder einen Umzug. Zum Weitergeben ist „Exportieren“ am Profil gedacht. Updates fassen "
+                 "die Einstellungen nicht an; vor jedem Wechsel der Fassung und vor jedem Import legt LocalScribe von "
+                 "selbst eine Kopie ab (Ordner „sicherung“, die letzten zehn). API-Schlüssel stehen in keiner Datei: Die "
+                 "liegen im Schlüsselspeicher von Windows."),
+            flow(button("Alle Einstellungen sichern …", self._keep), button("Sicherung zurückholen …", self._bring),
                  button("Ordner mit den Sicherungen öffnen", self._kept_open)),
             self.keep_note))
-        self.many_note = label("", "muted", wrap=True)
-        self.many_btn = button("Profile einschalten", self._many)
-        self.many = card(
-            head("Mehrere Personen an diesem Programm", "Arbeiten mehrere Personen mit diesem Programmordner (gemeinsamer Rechner, Netzlaufwerk, viele Rechner), "
-                 "bekommt jede ein eigenes Profil: Wörterbuch, Wortschatz, Textbausteine, Prompts, Tasten und "
-                 "Stimmaufnahmen liegen dann im Programmordner unter „profile“ und folgen der Person an jeden Rechner. "
-                 "Gewählt wird unten links im Fenster. Profile haben kein Passwort; Verlauf, Fälle und Schlüssel "
-                 "bleiben auf dem jeweiligen Rechner. Liegt das Programm auf einem Netzlaufwerk, ist das von selbst an."),
-                        hbox(self.many_btn, None), self.many_note)
-        self.body.addWidget(self.many)
+        self.own_note = label("", "muted", wrap=True)
+        self.body.addWidget(card(
+            head("Speicherort", "Einstellungen, Verlauf, Wörterbuch und alles Gelernte liegen in deinem Windows-Konto. Teilen sich "
+                 "mehrere ein Konto, teilen sie auch das: Dafür sind die Profile oben da. Wer stattdessen alles in "
+                 "diesem Programmordner haben will, etwa auf einem USB-Stick, legt die Daten hierher: Dann gehören zu "
+                 "jedem Programmordner eigene Einstellungen und ein eigener Verlauf. Nur in einem Ordner sinnvoll, den "
+                 "nur du öffnen kannst, denn dort liegen dann auch Verlauf und Fälle."),
+                        hbox(button("Daten in diesem Programmordner ablegen", self._own), None),
+            self.own_note))
+        self.body.addStretch(1)
+        self.history.clicked.connect(self.save)
+        self.days.editingFinished.connect(self.save)
+
+    def tell(self, text, ok=True):
+        """Ergebnis einer Aktion an den Profilen: bleibt stehen, bis die nächste kommt."""
+        restyle(self.people_note, "ok" if ok else "bad")
+        self.people_note.setText(text)
+        self.people_note.setVisible(bool(text))
+
+    def _people(self):
+        """Die Zeilen der Profile neu aufbauen: zuerst das Profil dieses Rechners, dann die im Programmordner."""
+        while self.rows.count():
+            w = self.rows.takeAt(0).widget()
+            if w is not None:
+                w.setParent(None)
+                w.deleteLater()
+        cfg = self.ctl.cfg
+        for name in [""] + config.profile_names():
+            on = name == config.ACTIVE
+            shown = name or config.local_name(cfg)
+            n = config.profile_info(name, cfg)
+            facts = [f"Wörterbuch {n['dictionary']}", f"Wortschatz {n['vocabulary']}", f"Textbausteine {n['snippets']}",
+                     f"Prompts {n['prompts']}"] + ([f"Stimmaufnahmen {n['voice']}"] if n["voice"] else [])
+            row = QtWidgets.QFrame(objectName="personOn" if on else "person")
+            pic = QtWidgets.QLabel()
+            pic.setPixmap(avatar(shown, 30, on))
+            pic.setFixedSize(30, 30)
+            acts = []
+            if not on:
+                acts.append(button("Wählen", lambda _=False, x=name: self.window().profile_pick(x)))
+            acts.append(button("Umbenennen", lambda _=False, x=name: self.window().profile_rename(x), "ghost"))
+            acts.append(button("Exportieren", lambda _=False, x=name: self.window().profile_export(x), "ghost"))
+            if name:
+                acts.append(button("Löschen", lambda _=False, x=name: self.window().profile_delete(x), "ghost"))
+            top = hbox(pic, label(shown, "strong"), spacing=10)
+            if on:
+                top.addWidget(label("gewählt", "chipOn"))
+            top.addStretch(1)
+            for b in acts:
+                top.addWidget(b)
+            facts = label(("Dieser Rechner, dein Windows-Konto" if not name else "Programmordner")
+                          + "  ·  " + "  ·  ".join(facts), "muted", wrap=True)
+            facts.setContentsMargins(40, 0, 0, 0)            # unter dem Namen, nicht unter dem runden Zeichen
+            lay = QtWidgets.QVBoxLayout(row)
+            lay.setContentsMargins(12, 8, 8, 10)
+            lay.setSpacing(2)
+            lay.addLayout(top)
+            lay.addWidget(facts)
+            self.rows.addWidget(row)
+        self.new_btn.setEnabled(config.profiles_on())
+        self.new_btn.setToolTip("" if config.profiles_on() else
+                                "Weitere Profile gibt es im installierten Programm, nicht beim Start aus dem Quelltext.")
+
+    def _own(self):
+        """Eigene Daten künftig im Programmordner: Ordner „daten“ anlegen, Einstellungen und Wortschatz mitnehmen."""
+        prog = pflege.program()
+        if not prog:
+            return self.saved(self.own_note, "Diese Fassung läuft aus dem Quelltext, dort gibt es keinen Programmordner.", ok=False)
+        target = prog / config.PORTABLE
+        if config.DIR == target:
+            return self.saved(self.own_note, f"Die Daten liegen schon hier: {target}", ok=False)
+        try:
+            target.mkdir(exist_ok=True)
+            config.save(self.ctl.cfg)
+            import shutil
+            shutil.copy2(config.FILE, target / config.FILE.name)
+        except OSError as e:
+            return self.saved(self.own_note, f"In diesem Ordner lässt sich nichts anlegen ({e.strerror or e}).", ok=False)
+        restyle(self.own_note, "ok")
+        self.own_note.setText(f"Angelegt: {target}. Einstellungen, Wörterbuch und Gelerntes sind dorthin kopiert, der "
+                              "bisherige Verlauf bleibt im Konto. Gilt ab dem nächsten Start: LocalScribe über das "
+                              "Symbol neben der Uhr beenden und neu starten. Rückgängig: den Ordner „daten“ löschen.")
+
+    def _keep(self):
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Alle Einstellungen sichern", f"LocalScribe-Sicherung-{time.strftime('%Y-%m-%d')}{config.PROFILE}",
+            f"Sicherung mit Stimmaufnahmen (*{config.PROFILE});;Nur Einstellungen (*.json)")
+        if not path:
+            return
+        try:
+            config.save(self.ctl.cfg)
+            voice = config.export(path)                  # bei gewähltem Profil: dessen Daten und Stimmaufnahmen
+        except OSError as e:
+            return self.saved(self.keep_note, f"Nicht gesichert: {e}", ok=False)
+        self.saved(self.keep_note, f"Gesichert in {path}" + (f" ({voice} Stimmaufnahmen)" if voice else ""))
+
+    def _bring(self, _=False, path=None):
+        if path is None:
+            path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Sicherung zurückholen", "",
+                                                            f"Sicherung oder Einstellungen (*{config.PROFILE} *.json)")
+        if not path:
+            return
+        try:
+            if not config.profile_peek(path)["full"]:    # ein exportiertes Profil enthält keine Geräteeinstellungen
+                return self.window().profile_import(path)
+            cfg = config.restore(path)
+        except (ValueError, OSError) as e:
+            return self.saved(self.keep_note, str(e), ok=False)
+        voice = cfg.pop("_voice", 0)
+        self.ctl.cfg.clear()
+        self.ctl.cfg.update(cfg)
+        self.window().reload()
+        self.saved(self.keep_note, "Zurückgeholt" + (f", dazu {voice} Stimmaufnahmen" if voice else "")
+                   + ". Die bisherigen Einstellungen liegen als Kopie im Ordner „sicherung“.")
+
+    def _kept_open(self):
+        folder = config.DIR / config.BACKUPS
+        folder.mkdir(parents=True, exist_ok=True)
+        QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(folder)))
+
+    def refresh(self):
+        cfg, self.loading = self.ctl.cfg, True
+        self._people()
+        self.days.setValue(int(cfg.get("history_days") or 0))
+        self.history.setChecked(bool(cfg.get("history_enabled", True)))
+        self.loading = False
+
+    def save(self, *_):
+        if self.loading:
+            return
+        self.ctl.cfg.update(history_days=self.days.value(), history_enabled=self.history.isChecked())
+        self.ctl.apply_cfg()
+        self.saved(self.note)
+
+
+MENU = ("Verlauf", "Übergabe", "Wortschatz")        # abwählbare Menüpunkte; Aufnahme und Einstellungen bleiben immer
+
+
+class AppPage(Page):
+    """Einstellungen, Reiter App: welche Menüpunkte links stehen, Start mit Windows, Updates und Entfernen, Über."""
+    sig_unpacked = Signal(str, str)      # Nummer der neuen Fassung, Fehlertext
+    sig_latest = Signal(object, str)     # Auskunft von GitHub, Fehlertext
+    sig_loading = Signal(int, int)       # geladene Bytes, zu ladende Bytes
+    MENU = MENU
+
+    def __init__(self, ctl):
+        super().__init__("Einstellungen")
+        self.ctl, self.loading = ctl, False
+        self.note = label("")
+        self.note.setMinimumWidth(1)
+        self.lead(self.note)
+        self.menu = {name: QtWidgets.QCheckBox(name) for name in self.MENU}
+        self.body.addWidget(card(
+            hbox(label("Menü", "h2"),
+                 info("Abgewählt verschwinden Verlauf und Wortschatz aus der Leiste links und die Auswahl „Übergabe“ von "
+                      "der Seite Aufnahme. Aufnahme und Einstellungen bleiben immer. Gilt sofort."),
+                 None, spacing=8),
+            hbox(*self.menu.values(), None, spacing=26)))
+        for box in self.menu.values():
+            box.clicked.connect(self.save_menu)
+        self.auto = Check("Mit Windows starten")
+        self.auto.clicked.connect(self._autostart)
+        self.body.addWidget(card(label("Start", "h2"), self.auto,
+                                 hbox(button("Verknüpfungen auf Desktop und im Startmenü anlegen", self.shortcuts),
+                                      None)))
         self.care_note = label("", "muted", wrap=True)
         self.auto_check = Check("Einmal am Tag von selbst nach Updates fragen (bei GitHub; von dir wird dabei nichts "
                                 "übertragen). Gibt es eines, leuchtet unten links der Knopf „Update“.")
@@ -4113,46 +4515,24 @@ class SettingsPage(Page):
             label(f"Läuft aus: {pflege.program() or 'dem Quelltext'}  ·  Daten in: {config.DIR}", "muted", wrap=True),
             link(f'Support, Rückfragen und Änderungswünsche: <a href="{LINKEDIN}" {a}>Cem Özel auf LinkedIn</a>. '
                  f'Fehler melden und Quelltext: <a href="{REPO}" {a}>GitHub</a>. '
-                 f'Handbuch: <a href="https://chunkyfire.github.io/LocalScribe/" {a}>online</a>.')))
+                 f'Handbuch: <a href="https://chunkyfire.github.io/LocalScribe/" {a}>online</a>. '
+                 f'Erklärvideo: <a href="https://chunkyfire.github.io/LocalScribe/video.html" {a}>eine Minute</a>.')))
         self.body.addStretch(1)
 
-    sig_unpacked = Signal(str, str)      # Nummer der neuen Fassung, Fehlertext
-    sig_latest = Signal(object, str)     # Auskunft von GitHub, Fehlertext
-    sig_loading = Signal(int, int)       # geladene Bytes, zu ladende Bytes
+    def save_menu(self, *_):
+        self.ctl.cfg["menu_hidden"] = [name for name, box in self.menu.items() if not box.isChecked()]
+        self.ctl.apply_cfg()
+        if hasattr(self.window(), "rebuild_nav"):
+            self.window().rebuild_nav()
+        self.saved(self.note)
 
-    def _pick_models(self):
-        path = QtWidgets.QFileDialog.getExistingDirectory(self, "Ordner mit den Sprachmodellen", self.model_dir.text())
-        if path:
-            self.model_dir.setText(os.path.normpath(path))
-
-    def _own(self):
-        """Eigene Daten künftig im Programmordner: Ordner „daten“ anlegen, Einstellungen und Wortschatz mitnehmen."""
-        prog = pflege.program()
-        if not prog:
-            return self.saved(self.own_note, "Diese Fassung läuft aus dem Quelltext, dort gibt es keinen Programmordner.", ok=False)
-        target = prog / config.PORTABLE
-        if config.DIR == target:
-            return self.saved(self.own_note, f"Die Daten liegen schon hier: {target}", ok=False)
+    def _autostart(self, *_):
         try:
-            target.mkdir(exist_ok=True)
-            config.save(self.ctl.cfg)
-            import shutil
-            shutil.copy2(config.FILE, target / config.FILE.name)
-        except OSError as e:
-            return self.saved(self.own_note, f"In diesem Ordner lässt sich nichts anlegen ({e.strerror or e}).", ok=False)
-        restyle(self.own_note, "ok")
-        self.own_note.setText(f"Angelegt: {target}. Einstellungen, Wörterbuch und Gelerntes sind dorthin kopiert, der "
-                              "bisherige Verlauf bleibt im Konto. Gilt ab dem nächsten Start: LocalScribe über das "
-                              "Symbol neben der Uhr beenden und neu starten. Rückgängig: den Ordner „daten“ löschen.")
-
-    def _many(self):
-        try:
-            config.profiles_enable()
-        except (ValueError, OSError) as e:
-            return self.saved(self.many_note, f"Nicht möglich: {e}", ok=False)
-        self.ctl.hub.profile_refresh()
-        self.refresh()
-        self.saved(self.many_note, "Eingeschaltet. Unten links im Fenster steht jetzt „Dieser Rechner“: Klick, „Neues Profil …“.")
+            self.ctl.set_autostart(self.auto.isChecked())
+        except Exception as e:
+            self.auto.setChecked(self.ctl.autostart_enabled())
+            return self.saved(self.note, f"Autostart nicht änderbar: {e}", ok=False)
+        self.saved(self.note)
 
     def _auto_check(self, on):
         self.ctl.cfg["update_check"] = bool(on)
@@ -4191,42 +4571,6 @@ class SettingsPage(Page):
             except Exception as e:
                 self.sig_latest.emit(None, str(e))
         threading.Thread(target=work, daemon=True).start()
-
-    def _keep(self):
-        path, _ = QtWidgets.QFileDialog.getSaveFileName(
-            self, "Profil sichern", f"LocalScribe-Profil-{time.strftime('%Y-%m-%d')}{config.PROFILE}",
-            f"Profil mit Stimmaufnahmen (*{config.PROFILE});;Nur Einstellungen (*.json)")
-        if not path:
-            return
-        try:
-            config.save(self.ctl.cfg)
-            voice = config.export(path)                  # bei gewähltem Profil: dessen Daten und Stimmaufnahmen
-        except OSError as e:
-            return self.saved(self.keep_note, f"Nicht gesichert: {e}", ok=False)
-        self.saved(self.keep_note, f"Gesichert in {path}" + (f" ({voice} Stimmaufnahmen)" if voice else ""))
-
-    def _bring(self):
-        path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Profil zurückholen", "",
-                                                        f"Profil oder Einstellungen (*{config.PROFILE} *.json)")
-        if not path:
-            return
-        try:
-            cfg = config.restore(path)
-        except (ValueError, OSError) as e:
-            return self.saved(self.keep_note, str(e), ok=False)
-        voice = cfg.pop("_voice", 0)
-        self.ctl.cfg.clear()
-        self.ctl.cfg.update(cfg)
-        self.ctl.apply_cfg()
-        self.window().refresh()
-        self.refresh()
-        self.saved(self.keep_note, "Zurückgeholt" + (f", dazu {voice} Stimmaufnahmen" if voice else "")
-                   + ". Die bisherigen Einstellungen liegen als Kopie im Ordner „sicherung“.")
-
-    def _kept_open(self):
-        folder = config.DIR / config.BACKUPS
-        folder.mkdir(parents=True, exist_ok=True)
-        QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(folder)))
 
     def _notes(self):
         """Vor dem Update: was die neue Fassung bringt. Sonst: was die letzten Fassungen gebracht haben."""
@@ -4347,58 +4691,13 @@ class SettingsPage(Page):
 
     def refresh(self):
         cfg = self.ctl.cfg
-        self.hold.setText(keys_text(cfg["hotkey_hold"]))
-        self.model.setCurrentIndex(max(0, self.model.findData(cfg.get("model_choice", "de"))))
-        self.model_dir.setText(cfg.get("model_dir") or "")
-        self.lock.setText(keys_text([cfg["hotkey_lock"]] if cfg.get("hotkey_lock") else []))
-        self.paste.setText(keys_text(cfg.get("hotkey_paste_last") or []))
-        self.field.setText(keys_text(cfg.get("hotkey_next_field") or []))
-        self.target.setText(keys_text(cfg.get("hotkey_target") or []))
-        self.mic.clear()
-        self.mic.addItem("Standardgerät", None)
-        for name in self.ctl.input_devices():
-            self.mic.addItem(name, name)
-        self.mic.setCurrentIndex(max(0, self.mic.findData(cfg.get("microphone"))))
-        self.sounds.setChecked(bool(cfg.get("sounds")))
-        self.mute.setChecked(bool(cfg.get("mute_others")))
-        self.learn.setChecked(bool(cfg.get("learn_edits")))
-        self.clip.setChecked(bool(cfg.get("restore_clipboard", True)))
-        self.warm.setChecked(bool(cfg.get("mic_warm")))
-        self.signs.setChecked(bool(cfg.get("spoken_punctuation")))
-        self.speakers.setChecked(bool(cfg.get("speakers")))
-        self.phone.setChecked(bool((cfg.get("phone") or {}).get("enabled")))
-        self.days.setValue(int(cfg.get("history_days") or 0))
-        self.history.setChecked(bool(cfg.get("history_enabled", True)))
+        hidden = cfg.get("menu_hidden") or []
+        for name, box in self.menu.items():
+            box.setChecked(name not in hidden)
         self.auto.setChecked(self.ctl.autostart_enabled())
-        self.many.setVisible(bool(pflege.program()))
-        self.many_btn.setVisible(not config.profiles_on())
-        if config.profiles_on() and not self.many_note.text():
-            self.many_note.setText("Profile sind an. Gewählt wird unten links im Fenster.")
         self.auto_check.blockSignals(True)
         self.auto_check.setChecked(bool(cfg.get("update_check")))
         self.auto_check.blockSignals(False)
-
-    def show_qr(self):
-        server = self.ctl.phone
-        if not server:
-            return self.saved(self.note, "Erst „Handy als Mikrofon“ ankreuzen und speichern.", ok=False)
-        box = QtWidgets.QDialog(self)
-        box.setWindowTitle("Handy als Mikrofon")
-        lay = QtWidgets.QVBoxLayout(box)
-        pic = QtGui.QPixmap()
-        pic.loadFromData(handy.qr_png(server.url()))
-        code = QtWidgets.QLabel()
-        code.setPixmap(pic)
-        code.setAlignment(QtCore.Qt.AlignCenter)
-        lay.addWidget(code)
-        lay.addWidget(label("1. Telefon ins selbe WLAN wie diesen Rechner.\n2. Mit der Kamera den Code scannen.\n"
-                            "3. Warnung bestätigen: „Erweitert“, „Trotzdem öffnen“.\n"
-                            "4. „Aufnehmen“ tippen, sprechen, „Stopp“ tippen. Der Text landet dort, wo am Rechner "
-                            "der Cursor steht (oder im Zielfenster).", wrap=True))
-        link = QtWidgets.QLineEdit(server.url())
-        link.setReadOnly(True)
-        lay.addWidget(link)
-        box.exec()
 
     def shortcuts(self):
         try:
@@ -4406,38 +4705,6 @@ class SettingsPage(Page):
             self.saved(self.note, "Verknüpfungen angelegt")
         except Exception as e:
             self.saved(self.note, f"Verknüpfungen nicht anlegbar: {e}", ok=False)
-
-    def save(self):
-        hold = self.ctl.parse_keys(self.hold.text())
-        lock = self.ctl.parse_keys(self.lock.text())
-        paste = self.ctl.parse_keys(self.paste.text())
-        field = self.ctl.parse_keys(self.field.text())
-        target = self.ctl.parse_keys(self.target.text())
-        if not hold or lock is None or paste is None or field is None or target is None or len(lock) > 1:
-            return self.saved(self.note, "Eine Taste ist unbekannt oder das Diktier-Kürzel fehlt.", ok=False)
-        choice = self.model.currentData()
-        if choice != self.ctl.cfg.get("model_choice", "de"):
-            if not self.ctl.ready or self.window().busy():
-                return self.saved(self.note, "Das Sprachmodell lässt sich erst wechseln, wenn nichts mehr läuft.", ok=False)
-            self.ctl.cfg["model_choice"] = choice
-        self.ctl.cfg.update(hotkey_hold=hold, hotkey_lock=lock[0] if lock else "", hotkey_paste_last=paste, hotkey_next_field=field,
-                            hotkey_target=target,
-                            microphone=self.mic.currentData(), sounds=self.sounds.isChecked(), mute_others=self.mute.isChecked(), learn_edits=self.learn.isChecked(),
-                            restore_clipboard=self.clip.isChecked(), mic_warm=self.warm.isChecked(),
-                            spoken_punctuation=self.signs.isChecked(), speakers=self.speakers.isChecked(),
-                            history_days=self.days.value(),
-                            history_enabled=self.history.isChecked(),
-                            model_dir=self.model_dir.text().strip())
-        phone = dict(self.ctl.cfg.get("phone") or {})
-        phone.update(enabled=self.phone.isChecked(), token=phone.get("token") or secrets.token_urlsafe(9),
-                     port=phone.get("port") or handy.PORT)
-        self.ctl.cfg["phone"] = phone
-        try:
-            self.ctl.set_autostart(self.auto.isChecked())
-        except Exception as e:
-            return self.saved(self.note, f"Autostart nicht änderbar: {e}", ok=False)
-        self.ctl.apply_cfg()
-        self.saved(self.note)
 
 
 class Tabs(QtWidgets.QWidget):
@@ -4447,6 +4714,7 @@ class Tabs(QtWidgets.QWidget):
     def __init__(self, title, entries):
         super().__init__()
         self.pages = [page for _, page in entries]
+        self.names = [name for name, _ in entries]
         self.stack = QtWidgets.QStackedWidget()
         self.strips = []                                 # je Seite ihre eigene Reiterzeile
         for i, page in enumerate(self.pages):
@@ -4461,20 +4729,29 @@ class Tabs(QtWidgets.QWidget):
             strip.idClicked.connect(self.show_tab)
             self.strips.append(strip)
             self.stack.addWidget(page)
+            page.sig_dirty.connect(lambda on, k=i: self.mark(k, on))
         self.tabs = self.strips[0]
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         lay.addWidget(self.stack, 1)
 
+    def mark(self, k, on):
+        """Ein Reiter mit ungespeicherten Änderungen trägt einen Punkt, in jeder Reiterzeile."""
+        for strip in self.strips:
+            strip.button(k).setText(self.names[k] + (" •" if on else ""))
+
     def show_tab(self, i):
         for own, strip in enumerate(self.strips):        # jede Zeile zeigt wieder ihre eigene Seite als gewählt
             strip.button(own).setChecked(True)
-        self.pages[i].refresh()
+        if not self.pages[i].dirty:                      # ungespeicherte Eingaben bleiben stehen
+            self.pages[i].refresh()
         self.stack.setCurrentIndex(i)
 
     def refresh(self):
-        self.pages[self.stack.currentIndex()].refresh()
+        page = self.pages[self.stack.currentIndex()]
+        if not page.dirty:
+            page.refresh()
 
 
 # ---------------------------------------------------------------- Fenster
@@ -4516,8 +4793,9 @@ class Hub(QtWidgets.QWidget):
                                       "Für einen Zeilenumbruch \\n schreiben.",
                                       "snippets", ["Stichwort", "Text"],
                                       starter=("Normalbefunde hinzufügen", NORMAL)))])),
-            ("Einstellungen", Tabs("Einstellungen", [("Allgemein", SettingsPage(ctl)), ("LLM", LlmPage(ctl)),
-                                             ("Prompts", PromptPage(ctl))])),
+            ("Einstellungen", Tabs("Einstellungen", [("Diktat", SettingsPage(ctl)), ("Profile", ProfilePage(ctl)),
+                                             ("KI", LlmPage(ctl)), ("Prompts", PromptPage(ctl)),
+                                             ("App", AppPage(ctl))])),
         ]
         self.buttons = QtWidgets.QButtonGroup(self)
         for i, (name, page) in enumerate(self.pages):
@@ -4532,7 +4810,7 @@ class Hub(QtWidgets.QWidget):
         self.nav, self.pins = nav, []
         nav.addStretch(1)
         # Update-Bereich unten links: erscheint nur, wenn es etwas zu tun gibt. Ein Klick lädt, ein zweiter startet neu.
-        self.settings = self.pages[-1][1].pages[0]
+        self.settings, self.people, self.ai, self.prompts_page, self.system = self.pages[-1][1].pages
         self.update_state, self.update_version = "", ""      # "", "available", "loading", "ready"
         self.update_btn = button("", self._update_click, "update")
         self.update_btn.setIconSize(QtCore.QSize(16, 16))
@@ -4541,10 +4819,9 @@ class Hub(QtWidgets.QWidget):
         self.update_note.hide()
         if pflege.program():                 # aus dem Quelltext gestartet gibt es nichts zu aktualisieren
             self.update_idle()
-        # Wer diktiert? Nur wenn mehrere Personen an diesem Programmordner arbeiten (Ordner „profile“ oder Netzlaufwerk).
+        # Wer diktiert? Immer zu sehen: Jede Person hat von selbst ein Profil, weitere lassen sich anlegen.
         self.profile_btn = button("", self._profile_menu, "profile")
-        self.profile_btn.setIcon(glyph("person", "#B9BEC4"))
-        self.profile_btn.setIconSize(QtCore.QSize(16, 16))
+        self.profile_btn.setIconSize(QtCore.QSize(22, 22))
         nav.addWidget(self.profile_btn)
         nav.addSpacing(2)
         self.profile_refresh()
@@ -4650,42 +4927,73 @@ class Hub(QtWidgets.QWidget):
         p.end()
 
     def profile_refresh(self):
-        """Den Profil-Knopf unten links auf den Stand bringen: Name des gewählten Profils oder „Dieser Rechner“."""
-        on = config.profiles_on()
-        self.profile_btn.setVisible(on)
-        if not on:
-            return
-        name = config.ACTIVE or "Dieser Rechner"
-        self.profile_btn.setText(name + (" · ohne Ordner" if config.OFFLINE else ""))
+        """Den Profil-Knopf unten links auf den Stand bringen: rundes Zeichen und Name des gewählten Profils. Der Knopf
+        ist immer da: Auch wer nie ein Profil angelegt hat, diktiert in eines, das Profil dieses Rechners."""
+        name = config.ACTIVE or config.local_name(self.ctl.cfg)
+        font = QtGui.QFont(self.profile_btn.font())
+        font.setPointSizeF(9.5)
+        shown = QtGui.QFontMetrics(font).elidedText(name + (" · ohne Ordner" if config.OFFLINE else ""), Qt.ElideRight, 106)
+        self.profile_btn.setText(" " + shown.replace("&", "&&") + "  ▾")     # der Pfeil sagt: Hier geht ein Menü auf
+        self.profile_btn.setIcon(QtGui.QIcon(avatar(name, 22)))
         if config.OFFLINE:
             tip = ("Der Programmordner mit den Profilen ist gerade nicht erreichbar. LocalScribe arbeitet mit der Kopie von "
                    "diesem Rechner weiter und führt beides zusammen, sobald der Ordner wieder da ist.")
         elif config.ACTIVE:
             tip = (f"Es diktiert: {config.ACTIVE}. Wörterbuch, Wortschatz, Textbausteine, Prompts, Tasten und "
-                   "Stimmaufnahmen kommen aus diesem Profil. Klick: Profil wechseln.")
+                   "Stimmaufnahmen kommen aus diesem Profil. Klick: wechseln, anlegen, exportieren oder importieren.")
         else:
-            tip = ("Kein Profil gewählt: Es gelten die Einstellungen dieses Rechners, für alle, die hier diktieren. "
-                   "Klick: eigenes Profil wählen oder anlegen. Es folgt dir an jeden Rechner an diesem Programmordner.")
+            tip = (f"Es diktiert: {name}. Das ist das Profil dieses Rechners; es gehört zu deinem Windows-Konto. "
+                   "Wörterbuch, Wortschatz, Textbausteine, Prompts und Tasten stehen darin. Klick: wechseln, anlegen, "
+                   "exportieren oder importieren.")
         self.profile_btn.setToolTip(tip)
+        if hasattr(self, "people") and self.people.isVisible():
+            self.people.refresh()
 
     def profile_actions(self, menu):
         """Die Einträge des Profil-Menüs; auch das Symbol neben der Uhr zeigt sie."""
         menu.clear()
+        a = menu.addAction(config.local_name(self.ctl.cfg) + "  ·  dieser Rechner", lambda: self.profile_pick(""))
+        a.setCheckable(True)
+        a.setChecked(not config.ACTIVE)
         for name in config.profile_names():
             a = menu.addAction(name, lambda n=name: self.profile_pick(n))
             a.setCheckable(True)
             a.setChecked(name == config.ACTIVE)
-        a = menu.addAction("Dieser Rechner (ohne Profil)", lambda: self.profile_pick(""))
-        a.setCheckable(True)
-        a.setChecked(not config.ACTIVE)
         menu.addSeparator()
         menu.addAction("Neues Profil …", self.profile_new)
+        menu.addAction("Profil exportieren …", lambda: self.profile_export())
+        menu.addAction("Profil importieren …", lambda: self.profile_import())
+        menu.addSeparator()
+        menu.addAction("Profile verwalten …", self.show_profiles)
 
     def _profile_menu(self):
         menu = QtWidgets.QMenu(self)
         menu.setStyleSheet(STYLE)
         self.profile_actions(menu)
         menu.exec(self.profile_btn.mapToGlobal(QtCore.QPoint(0, -menu.sizeHint().height() - 4)))
+
+    def show_profiles(self):
+        """Einstellungen, Reiter Profile. Das Fenster geht dabei auf, falls der Aufruf vom Symbol neben der Uhr kommt."""
+        self.show_page(len(self.pages) - 1)
+        self.pages[-1][1].show_tab(1)
+        if not self.isVisible():
+            self.open()
+
+    def reload(self):
+        """Nach Wechsel, Import oder Zurückholen: Das Persönliche gilt sofort, und jede Seite zeigt den neuen Stand.
+        Nicht gespeicherte Eingaben in den Einstellungen gehörten zum alten Stand und verfallen."""
+        self.ctl.apply_cfg()
+        for _, page in self.pages:
+            for sub in getattr(page, "pages", []):
+                sub.clean()
+        self.profile_refresh()
+        self.rebuild_nav()                           # das Profil bringt seine Prompts mit, auch die angepinnten
+        self.pages[self.stack.currentIndex()][1].refresh()
+
+    def _profile_tell(self, text, ok=True):
+        """Ergebnis einer Profil-Aktion zeigen: im Reiter Profile, damit es nach dem Klick im Menü nicht untergeht."""
+        self.show_profiles()
+        self.people.tell(text, ok)
 
     def profile_pick(self, name):
         """Auf ein Profil wechseln: Wörterbuch, Tasten und alles Persönliche gelten sofort."""
@@ -4698,12 +5006,12 @@ class Hub(QtWidgets.QWidget):
         except ValueError as e:
             QtWidgets.QMessageBox.warning(self, "Profil", str(e))
             return self.profile_refresh()
-        self.ctl.apply_cfg()
-        self.profile_refresh()
-        self.rebuild_nav()                           # das Profil bringt seine Prompts mit, auch die angepinnten
-        self.pages[self.stack.currentIndex()][1].refresh()
+        self.reload()
 
     def profile_new(self):
+        if not config.profiles_on():
+            return self._profile_tell("Weitere Profile gibt es im installierten Programm, nicht beim Start aus dem "
+                                      "Quelltext.", ok=False)
         box = QtWidgets.QDialog(self)
         box.setWindowTitle("Neues Profil")
         box.setStyleSheet(STYLE)
@@ -4745,6 +5053,172 @@ class Hub(QtWidgets.QWidget):
         name.returnPressed.connect(create)
         if box.exec() == QtWidgets.QDialog.Accepted and done.get("name"):
             self.profile_pick(done["name"])
+
+    def profile_export(self, name=None, path=None):
+        """Ein Profil in eine Datei schreiben: None = das gewählte, leer = das Profil dieses Rechners."""
+        name = config.ACTIVE if name is None else name
+        shown = name or config.local_name(self.ctl.cfg)
+        if path is None:
+            path, _ = QtWidgets.QFileDialog.getSaveFileName(
+                self, "Profil exportieren",
+                f"LocalScribe-Profil-{config.clean_name(shown) or 'Profil'}-{time.strftime('%Y-%m-%d')}{config.PROFILE}",
+                f"LocalScribe-Profil (*{config.PROFILE})")
+        if not path:
+            return
+        try:
+            config.save(self.ctl.cfg)
+            voice = config.profile_export(path, name, self.ctl.cfg)
+        except (OSError, ValueError) as e:
+            return self._profile_tell(f"Nicht exportiert: {e}", ok=False)
+        self._profile_tell(f"„{shown}“ exportiert nach {path}" + (f", mit {voice} Stimmaufnahmen" if voice else "")
+                           + ". Nicht in der Datei: Mikrofon, Sprachmodell, Anbieter, Verlauf und Schlüssel.")
+
+    def _import_ask(self, peek, path):
+        """Dialog zum Import: was in der Datei steckt und was damit geschehen soll. Gibt (Art, Name) zurück."""
+        box = QtWidgets.QDialog(self)
+        box.setWindowTitle("Profil importieren")
+        box.setStyleSheet(STYLE)
+        box.setFixedWidth(580)
+        d, active = peek["data"], config.ACTIVE or config.local_name(self.ctl.cfg)
+        facts = [f"Wörterbuch {len(d.get('dictionary') or {}) + len(d.get('corrections') or [])}",
+                 f"Wortschatz {len(d.get('vocabulary') or []) + len(d.get('learned') or [])}",
+                 f"Textbausteine {len(d.get('snippets') or {})}", f"Prompts {len(d.get('prompts') or [])}"]
+        if peek["voice"]:
+            facts.append(f"Stimmaufnahmen {peek['voice']}")
+        new = QtWidgets.QRadioButton("Als neues Profil anlegen")
+        merge = QtWidgets.QRadioButton(f"In „{active}“ einfügen: Nur Neues kommt dazu, nichts wird überschrieben")
+        merge.setToolTip(tip("Gedacht für den Wortschatz einer Kollegin oder einer Station. Tasten, Schalter und "
+                             "Stimmaufnahmen der Datei bleiben draußen; übernommene Prompts kommen ohne Halte-Taste."))
+        replace = QtWidgets.QRadioButton(f"„{active}“ ersetzen: für den Umzug auf diesen Rechner")
+        replace.setToolTip(tip("Der bisherige Stand wird vorher gesichert (Ordner „sicherung“). Die Stimmaufnahmen der "
+                               "Datei kommen zu den vorhandenen dazu."))
+        name = QtWidgets.QLineEdit(config.clean_name(peek["name"]) or config.clean_name(os.path.splitext(os.path.basename(str(path)))[0]))
+        name.setPlaceholderText("Name des neuen Profils")
+        can_new = config.profiles_on()
+        new.setEnabled(can_new)
+        (new if can_new else merge).setChecked(True)
+        name.setEnabled(new.isChecked())
+        new.toggled.connect(name.setEnabled)
+        note = label("", "bad", wrap=True)
+        note.hide()
+        done = {}
+
+        def go():
+            how = "new" if new.isChecked() else "merge" if merge.isChecked() else "replace"
+            if how == "new":
+                wanted = config.clean_name(name.text())
+                if not wanted or wanted.lower() in (n.lower() for n in config.profile_names()):
+                    note.setText("Bitte einen Namen eingeben, den noch kein Profil trägt (ohne Sonderzeichen wie / : * ?).")
+                    return note.show()
+                done["name"] = wanted
+            done["how"] = how
+            box.accept()
+        lay = QtWidgets.QVBoxLayout(box)
+        lay.setContentsMargins(22, 18, 22, 16)
+        lay.setSpacing(10)
+        lay.addWidget(label("Profil importieren", "h2"))
+        what = label((f"„{peek['name']}“: " if peek["name"] else "") + "  ·  ".join(facts)
+                     + ("\nDie Datei ist eine vollständige Sicherung. Importiert wird daraus nur das Profil; alles "
+                        "zusammen holt „Sicherung zurückholen“ im Reiter Profile zurück." if peek["full"] else ""),
+                     "muted", wrap=True)
+        what.setFixedWidth(536)
+        what.ensurePolished()
+        what.setMinimumHeight(what.heightForWidth(536) + 6)
+        lay.addWidget(what)
+        lay.addWidget(new)
+        indent = hbox(name)
+        indent.setContentsMargins(24, 0, 0, 0)
+        lay.addLayout(indent)
+        lay.addWidget(merge)
+        lay.addWidget(replace)
+        lay.addWidget(note)
+        lay.addLayout(hbox(None, button("Abbrechen", box.reject), button("Importieren", go, "primary")))
+        name.returnPressed.connect(go)
+        if box.exec() != QtWidgets.QDialog.Accepted:
+            return "", ""
+        return done.get("how", ""), done.get("name", "")
+
+    def profile_import(self, path=None, how=None, name=None):
+        """Ein Profil aus einer Datei holen. how: "new" (neues Profil name), "merge" (nur Neues ins gewählte) oder
+        "replace" (das gewählte ersetzen); ohne Angabe fragt ein Dialog."""
+        if self.busy():
+            return QtWidgets.QMessageBox.information(self, "Profil", "Erst die laufende Aufnahme oder Transkription beenden.")
+        if path is None:
+            path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Profil importieren", "",
+                                                            f"LocalScribe-Profil oder Sicherung (*{config.PROFILE} *.json)")
+        if not path:
+            return
+        try:
+            peek = config.profile_peek(path)
+            if how is None:
+                how, name = self._import_ask(peek, path)
+            if not how:
+                return
+            config.save(self.ctl.cfg)
+            active = config.ACTIVE or config.local_name(self.ctl.cfg)
+            if how == "new":
+                made = config.profile_import_new(path, name)
+                config.profile_use(self.ctl.cfg, made)
+                text = (f"Profil „{made}“ angelegt und gewählt"
+                        + (f", mit {peek['voice']} Stimmaufnahmen" if peek["voice"] else "") + ".")
+            elif how == "merge":
+                n = config.profile_merge(self.ctl.cfg, path)
+                parts = [f"{n[k]} {t}" for k, t in (("dictionary", "im Wörterbuch"), ("vocabulary", "im Wortschatz"),
+                                                      ("corrections", "Berichtigungen"), ("snippets", "Textbausteine"),
+                                                      ("commands", "Befehle"), ("prompts", "Prompts")) if n.get(k)]
+                text = (f"In „{active}“ eingefügt: " + ", ".join(parts) + "." if parts
+                        else f"In der Datei steht nichts, was „{active}“ noch fehlt.")
+            else:
+                voice = config.profile_replace(self.ctl.cfg, path)
+                text = (f"„{active}“ ersetzt" + (f", dazu {voice} Stimmaufnahmen" if voice else "")
+                        + ". Der bisherige Stand liegt als Kopie im Ordner „sicherung“.")
+        except (ValueError, OSError) as e:
+            return self._profile_tell(str(e), ok=False)
+        self.reload()
+        self._profile_tell(text)
+
+    def profile_rename(self, name, new=None):
+        """Ein Profil umbenennen; name leer = das Profil dieses Rechners (dort ist es nur der Name im Fenster)."""
+        shown = name or config.local_name(self.ctl.cfg)
+        if new is None:
+            new, ok = QtWidgets.QInputDialog.getText(
+                self, "Profil umbenennen",
+                "Neuer Name:" if name else "Name für das Profil dieses Rechners\n(leer = der Name deines Windows-Kontos):",
+                text=shown)
+            if not ok:
+                return
+        try:
+            now = config.profile_rename(self.ctl.cfg, name, new)
+        except ValueError as e:
+            return self._profile_tell(str(e), ok=False)
+        self.profile_refresh()
+        self._profile_tell(f"„{shown}“ heißt jetzt „{now}“." if now != shown else "")
+
+    def profile_delete(self, name, sure=None):
+        """Ein Profil löschen, nach Rückfrage. Vorher legt LocalScribe es als Datei in den Ordner „sicherung“."""
+        if not name:
+            return
+        if self.busy():
+            return QtWidgets.QMessageBox.information(self, "Profil", "Erst die laufende Aufnahme oder Transkription beenden.")
+        if sure is None:
+            box = QtWidgets.QMessageBox(self)
+            box.setWindowTitle("Profil löschen")
+            box.setText(f"Das Profil „{name}“ löschen? Wörterbuch, Wortschatz, Textbausteine, Prompts, Tasten und "
+                        "Stimmaufnahmen dieses Profils verschwinden aus dem Programmordner, auch für andere Rechner. "
+                        "Vorher legt LocalScribe das Profil als Datei in den Ordner „sicherung“ auf diesem Rechner; "
+                        "daraus lässt es sich wieder importieren.")
+            yes = box.addButton("Löschen", QtWidgets.QMessageBox.DestructiveRole)
+            box.addButton("Abbrechen", QtWidgets.QMessageBox.RejectRole)
+            box.exec()
+            sure = box.clickedButton() is yes
+        if not sure:
+            return
+        try:
+            kept = config.profile_delete(self.ctl.cfg, name)
+        except ValueError as e:
+            return self._profile_tell(str(e), ok=False)
+        self.reload()
+        self._profile_tell(f"„{name}“ gelöscht. Die Sicherung liegt in {kept}.")
 
     def _update_show(self, state, name, kind, color, text, note, tip, enabled=True):
         self.update_state = state
@@ -4799,11 +5273,11 @@ class Hub(QtWidgets.QWidget):
         if self.update_state == "ready":
             self.ctl.restart_new()
         elif self.update_state == "available":
-            self.settings.start_update()
+            self.system.start_update()
         elif self.update_state == "":
             self._update_show("asking", "updateIdle", "down", "#8A9096", f"Fassung {__version__}", "Frage bei GitHub nach …",
                               "", enabled=False)
-            self.settings._check()
+            self.system._check()
 
     def offer_restart(self, version):
         """Eine neuere Fassung ist eingerichtet (hier oder von einem anderen Rechner am selben Ordner)."""
@@ -4855,12 +5329,12 @@ class Hub(QtWidgets.QWidget):
     def show_prompts(self):
         """Einstellungen, Reiter Prompts: die Sammlung bearbeiten."""
         self.show_page(len(self.pages) - 1)
-        self.pages[-1][1].show_tab(2)
+        self.pages[-1][1].show_tab(3)
 
     def rebuild_nav(self):
         """Leiste links nach den Einstellungen richten: abgewählte Menüpunkte ausblenden, angepinnte Prompts als eigene
         Punkte unter „Aufnahme“ zeigen."""
-        hidden = set(self.ctl.cfg.get("menu_hidden") or []) & set(PromptPage.MENU)
+        hidden = set(self.ctl.cfg.get("menu_hidden") or []) & set(MENU)
         names = [p["name"] for p in self.ctl.cfg.get("prompts") or []
                  if p.get("pin") and p.get("name") and (p.get("text") or "").strip()]
         if getattr(self, "nav_state", None) == (hidden, names):
@@ -4933,7 +5407,7 @@ class Hub(QtWidgets.QWidget):
         active = fraction is not None
         self.shield_bar.setVisible(active)
         self.shield_note.setVisible(active or bool(text))
-        page = self.pages[-1][1].pages[1]                     # Einstellungen, LLM: dort steht derselbe Stand
+        page = self.ai                                        # Einstellungen, KI: dort steht derselbe Stand
         if active:
             self.shield_bar.setValue(int(fraction * 1000))
             self.shield_note.setText(text)

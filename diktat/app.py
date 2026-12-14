@@ -56,6 +56,7 @@ class Diktat(QtCore.QObject):
         self.download = None              # Anteil des Modell-Downloads, solange er läuft
         self.pending = 0
         self.prompt = ""  # Prompt der laufenden Aufnahme
+        self.ahead = None  # Vorarbeit der laufenden Aufnahme (engine.Ahead)
         self.jobs = queue.Queue()
         self._clip_backup = None
         self._restore = QTimer(self, singleShot=True, interval=900, timeout=self._restore_clipboard)
@@ -88,7 +89,6 @@ class Diktat(QtCore.QObject):
         self.menu.addAction("LocalScribe öffnen", self.hub.open)
         self.profile_menu = self.menu.addMenu("Profil")
         self.profile_menu.aboutToShow.connect(lambda: self.hub.profile_actions(self.profile_menu))
-        self.menu.aboutToShow.connect(lambda: self.profile_menu.menuAction().setVisible(config.profiles_on()))
         self.menu.addAction("Letzten Text kopieren",
                             lambda: QtGui.QGuiApplication.clipboard().setMimeData(private_mime(self.store.last())))
         self.menu.addSeparator()
@@ -176,7 +176,7 @@ class Diktat(QtCore.QObject):
         if time.time() - self.asked < 23 * 3600:
             return
         self.asked = time.time()
-        self.hub.settings._check(quiet=True)
+        self.hub.system._check(quiet=True)
 
     def restart_new(self):
         from . import pflege
@@ -423,13 +423,20 @@ class Diktat(QtCore.QObject):
     def _worker(self):
         while True:
             job = self.jobs.get()
-            out = {k: v for k, v in job.items() if k != "audio"}
+            out = {k: v for k, v in job.items() if k not in ("audio", "ahead")}
             out.update(error="", warn="", raw="", text="")
             start = time.time()
             try:
                 cfg = self.cfg
                 if job["kind"] == "dictation":
-                    clean = engine.postprocess(self.transcriber.transcribe(job["audio"]), cfg)
+                    ahead = job.get("ahead")
+                    heard = ahead.finish(job["audio"]) if ahead else None     # Vorarbeit während des Sprechens
+                    if heard is None:
+                        heard = self.transcriber.transcribe(job["audio"])
+                    elif ahead.early:
+                        log.info("Vorarbeit: %d von %d Äußerungen waren beim Loslassen schon erkannt",
+                                 ahead.early, len(ahead.parts))
+                    clean = engine.postprocess(heard, cfg)
                     if korrektor.enabled(cfg) and clean.strip():
                         clean, fixed = korrektor.correct(clean, cfg["llm"], memory=cfg.get("corrections"))
                         if fixed:
@@ -484,6 +491,9 @@ class Diktat(QtCore.QObject):
         else:
             self.prompt = self.cfg["llm"].get("auto_prompt") or "" if self.cfg["llm"].get("enabled") else ""
         self.recording = True
+        # fertige Äußerungen schon beim Sprechen erkennen (engine.Ahead); "ahead": false in config.json schaltet es ab
+        self.ahead = (engine.Ahead(self.recorder, self.transcriber)
+                      if self.cfg.get("ahead", True) and engine.Ahead.fits(self.recorder) else None)
         self.learner.flush()                 # eine Verbesserung am letzten Diktat noch mitnehmen
         self.mute_others("diktat", True)
         self.beep(660, 880)
@@ -497,15 +507,24 @@ class Diktat(QtCore.QObject):
     def on_cancel(self):
         if not self.recording:
             return
+        self._halt_ahead()
         self.recorder.stop()
         self.recording = False
         self.mute_others("diktat", False)
         self.beep(330)
         self._settle()
 
+    def _halt_ahead(self):
+        """Die Vorarbeit holt ab jetzt keinen Ton mehr vom Mikrofon; gibt sie zurück (oder None)."""
+        ahead, self.ahead = self.ahead, None
+        if ahead is not None:
+            ahead.halt()
+        return ahead
+
     def on_stop(self):
         if not self.recording:
             return
+        ahead = self._halt_ahead()
         audio = self.recorder.stop()
         self.recording = False
         self.mute_others("diktat", False)
@@ -521,7 +540,8 @@ class Diktat(QtCore.QObject):
         self.beep(880, 660)
         self.pending += 1
         self.overlay.set_mode("processing")
-        self.jobs.put({"kind": "dictation", "audio": audio, "seconds": seconds, "prompt": self.prompt, "note": note})
+        self.jobs.put({"kind": "dictation", "audio": audio, "seconds": seconds, "prompt": self.prompt, "note": note,
+                       "ahead": ahead})
 
     def on_tap(self, ident):
         if ident == "target":

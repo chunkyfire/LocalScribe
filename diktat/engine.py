@@ -551,6 +551,85 @@ class Transcriber:
         return " ".join(parts)
 
 
+class Ahead:
+    """Vorarbeit beim Diktat per Taste: Fertige Äußerungen werden schon erkannt, während noch gesprochen wird.
+
+    Nach dem Loslassen fehlt dann nur noch die letzte Äußerung; die Wartezeit wächst nicht mehr mit der Länge des
+    Diktats. Am Text ändert sich nichts: Der Ton wird an denselben Stellen geteilt wie in Transcriber.transcribe
+    (der Segmenter arbeitet unabhängig von der Blockgröße), und jedes Stück läuft durch dasselbe recognize().
+    Passt die Vorarbeit nicht genau zum fertigen Ton oder scheitert sie, gibt finish() None zurück; der Aufrufer
+    erkennt dann wie bisher den ganzen Ton.
+    """
+
+    def __init__(self, recorder, transcriber):
+        self.rec, self.tr = recorder, transcriber
+        self.seg = None
+        self.parts = []
+        self.taken = 0           # so viele Blöcke des Mikrofons sind abgeholt
+        self.samples = 0         # so viele Samples hat der Segmenter gesehen
+        self.tail = None         # der letzte Block, zum Abgleich mit dem fertigen Ton
+        self.early = 0           # Äußerungen, die vor dem Loslassen erkannt waren
+        self.failed = False
+        self._halt = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="vorarbeit", daemon=True)
+        self._thread.start()
+
+    @staticmethod
+    def fits(recorder) -> bool:
+        """Nur wenn das Mikrofon direkt 16 kHz liefert: Umgerechneter Ton entsteht erst nach dem Loslassen."""
+        return recorder._rate == RATE
+
+    def _run(self):
+        try:
+            self.seg = Segmenter()
+            while not self._halt.is_set():
+                new = self.rec._frames[self.taken:]
+                if not new:
+                    self._halt.wait(0.05)
+                    continue
+                for block in new:
+                    if self._halt.is_set():
+                        return
+                    self.taken += 1
+                    self.samples += len(block)
+                    self.tail = block
+                    for chunk, still in self.seg.feed(block):
+                        self._piece(chunk, still)
+                        self.early = len(self.parts)
+        except Exception:
+            log.exception("Vorarbeit beim Diktat abgebrochen, der Text entsteht wie bisher aus dem ganzen Ton")
+            self.failed = True
+
+    def _piece(self, chunk, still):
+        if len(chunk) and not still and len(chunk) >= 0.1 * RATE:
+            text = self.tr.recognize(chunk)
+            if text:
+                self.parts.append(text)
+
+    def halt(self):
+        """Keine weiteren Blöcke vom Mikrofon holen (beim Loslassen und beim Verwerfen). Ein Stück, das gerade
+        erkannt wird, läuft noch zu Ende; was danach fehlt, holt finish() aus dem fertigen Ton."""
+        self._halt.set()
+
+    def finish(self, audio):
+        """Nach dem Loslassen: den Rest erkennen. Gibt den ganzen Text zurück oder None („wie bisher erkennen“)."""
+        self._halt.set()
+        self._thread.join()
+        if self.failed or self.seg is None or self.samples > len(audio):
+            return None
+        n = len(self.tail) if self.tail is not None else 0
+        if n and not np.array_equal(audio[self.samples - n:self.samples], self.tail):
+            return None                         # der fertige Ton ist nicht der, den die Vorarbeit gehört hat
+        try:
+            rest = audio[self.samples:]
+            for chunk, still in (self.seg.feed(rest) if len(rest) else []) + self.seg.flush():
+                self._piece(chunk, still)
+        except Exception:
+            log.exception("Vorarbeit beim Diktat abgebrochen, der Text entsteht wie bisher aus dem ganzen Ton")
+            return None
+        return " ".join(self.parts)
+
+
 LEADING = re.compile(r"^(?:hey|hello|hi|thank you|thanks)[!.]\s+(?=\S)", re.IGNORECASE)
 _UNIT = r"(?:mg|µg|g|ml|IE|I\.E\.|Einheiten|Hub|Hübe)"
 TIDY = [

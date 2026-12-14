@@ -538,8 +538,20 @@ mit (einfaches Dekodieren, <code>Transcriber.glimpse</code>) und zeigt
 das Ergebnis grau an. Der gültige Text entsteht weiter aus der ganzen
 Äußerung; das Endergebnis ist mit und ohne Vorschau dasselbe. Die
 Vorschau entfällt von selbst, wenn der Rechner mit dem Ton nicht
-nachkommt, und ist mit <code>"live_preview": false</code>
-abschaltbar.</li>
+nachkommt, und ist mit <code>"live_preview": false</code> abschaltbar.
+Beim Diktat per Taste läuft seit 2.4.0 eine <strong>Vorarbeit</strong>
+(<code>engine.Ahead</code>): Ein eigener Faden holt die Blöcke des
+Mikrofons schon während der Aufnahme, teilt sie mit derselben
+Pausenerkennung und erkennt jede fertige Äußerung sofort. Nach dem
+Loslassen fehlt nur noch die letzte; die Wartezeit wächst nicht mehr mit
+der Länge des Diktats. Die Pausenerkennung arbeitet unabhängig von der
+Blockgröße, die Stücke und damit der Text sind dieselben wie ohne
+Vorarbeit (gemessen an fünf Diktaten von 32 bis 91 Sekunden: Texte
+gleich, Wartezeit 0,06 bis 0,29 statt 1,2 bis 3,4 Sekunden auf einem
+i7-13700KF). <code>finish()</code> vergleicht das Gehörte mit dem
+fertigen Ton; passt es nicht, scheitert ein Stück oder liefert das
+Mikrofon kein 16 kHz, wird wie bisher der ganze Ton nach dem Loslassen
+erkannt. Abschaltbar mit <code>"ahead": false</code>.</li>
 <li><strong>Sprachmodell</strong>: primeline-Parakeet (NVIDIA Parakeet
 TDT 0.6B, auf Deutsch nachtrainiert, CC BY 4.0) als ONNX. Der Encoder
 ist auf 8 Bit gekürzt (je Kanal, 840 MB), Decoder und Joint 69 MB.</li>
@@ -747,15 +759,15 @@ trainiert nur den kleinen Schreibteil des Modells (69 MB) in Stufen (5,
 Stufe über den Weg der App an den Prüfsätzen und, wenn gewünscht, an
 freien Diktaten. Nichts wird hochgeladen. Probelauf mit einer
 künstlichen Stimme: <code>ERGEBNIS.md</code>.</p>
-<p><strong>Profil sichern (seit 1.6.0).</strong> „Profil sichern …“
-unter Einstellungen schreibt eine Datei <code>.lsprofil</code>: ein
-ZIP-Archiv mit <code>einstellungen.json</code> (wie die bisherige
-Sicherung, ohne Schlüssel und ohne Verlauf) und dem Ordner
-<code>training\</code>. „Profil zurückholen …“ liest
-<code>.lsprofil</code> oder eine frühere <code>.json</code>;
-Stimmaufnahmen werden ergänzt, vorhandene nicht überschrieben
-(<code>config.export</code>, <code>config.restore</code>). Diktate,
-Fälle und der Schlüssel für ein Sprachmodell-Konto sind nicht
+<p><strong>Alle Einstellungen sichern (seit 1.6.0, bis 2.3.2 „Profil
+sichern“).</strong> „Alle Einstellungen sichern …“ unter Einstellungen,
+Profile, schreibt eine Datei <code>.lsprofil</code>: ein ZIP-Archiv mit
+<code>einstellungen.json</code> (wie die bisherige Sicherung, ohne
+Schlüssel und ohne Verlauf) und dem Ordner <code>training\</code>.
+„Sicherung zurückholen …“ liest <code>.lsprofil</code> oder eine frühere
+<code>.json</code>; Stimmaufnahmen werden ergänzt, vorhandene nicht
+überschrieben (<code>config.export</code>, <code>config.restore</code>).
+Diktate, Fälle und der Schlüssel für ein Sprachmodell-Konto sind nicht
 enthalten.</p>
 <p><strong>Profile (seit 1.7.0).</strong> Für mehrere Personen an einem
 Programmordner, typisch ein Netzlaufwerk, aus dem viele Rechner starten.
@@ -765,23 +777,47 @@ persönlichen Einstellungen, <code>config.PERSONAL</code>: Wörterbuch,
 Wortschatz, gelernte Wörter, Berichtigungen, Textbausteine, Befehle,
 Prompts, Tasten, Satzzeichen-Schalter, Fachrichtung, Fortschritt und
 Messungen des Stimmtrainings) und <code>training\</code>
-(Stimmaufnahmen). Angeboten wird das, wenn es den Ordner
-<code>profile</code> gibt oder das Programm auf einem Netzlaufwerk
-liegt, in das sich schreiben lässt (<code>config.profiles_on</code>);
-das erste Profil legt den Ordner an. Welches Profil gilt, steht je
-Windows-Konto in <code>config.json</code> (<code>profile_name</code>);
-dort bleiben auch die Einstellungen des Geräts (Mikrofon, Modellordner,
-Server, Verlauf) und unverändert die persönlichen Daten von „Dieser
-Rechner“. Geschrieben wird mit Zusammenführen
-(<code>config._merge</code>): Die App merkt sich den Stand beim letzten
-Lesen; was nur eine Seite geändert hat, gilt, bei Wörterbuch und Listen
-Eintrag für Eintrag, im echten Konflikt gewinnt der schreibende Rechner.
-Ist der Programmordner nicht erreichbar, gilt die Kopie unter
+(Stimmaufnahmen). Seit 2.4.0 sind Profile immer da
+(<code>config.profiles_on</code> gilt, sobald es einen Programmordner
+gibt); das Einschalten entfällt. Das erste Profil ist das Profil dieses
+Rechners: Es liegt wie bisher in <code>config.json</code> im
+Windows-Konto, heißt wie das Konto (<code>config.local_name</code>) und
+lässt sich umbenennen (<code>profile_label</code>). Weitere Profile
+brauchen Schreibrecht im Programmordner; das erste legt den Ordner
+<code>profile</code> an. Welches Profil gilt, steht je Windows-Konto in
+<code>config.json</code> (<code>profile_name</code>); dort bleiben auch
+die Einstellungen des Geräts (Mikrofon, Modellordner, Server, Verlauf).
+Geschrieben wird mit Zusammenführen (<code>config._merge</code>): Die
+App merkt sich den Stand beim letzten Lesen; was nur eine Seite geändert
+hat, gilt, bei Wörterbuch und Listen Eintrag für Eintrag, im echten
+Konflikt gewinnt der schreibende Rechner. Ist der Programmordner nicht
+erreichbar, gilt die Kopie unter
 <code>profil-kopie\&lt;Name&gt;.json</code> im Datenordner des Rechners,
 Aufnahmen sammeln sich daneben und wandern beim nächsten Kontakt ins
 Profil. Es gibt kein Passwort und keine Rollen: Zugriffsschutz ist die
 Windows-Anmeldung und das Recht auf den Programmordner. Verlauf, Fälle,
 Protokoll und Schlüssel liegen nie im Profil.</p>
+<p><strong>Profil exportieren und importieren (seit 2.4.0).</strong>
+„Exportieren“ schreibt ein Profil als <code>.lsprofil</code> mit
+<code>profil.json</code> (nur <code>config.PERSONAL</code>) und
+<code>training\</code> (<code>config.profile_export</code>); vom Gerät
+steht nichts darin. „Profil importieren …“ liest die Datei
+(<code>profile_peek</code>) und bietet drei Wege: als neues Profil
+anlegen (<code>profile_import_new</code>), nur Neues in das gewählte
+Profil einfügen (<code>profile_merge</code>; importierte Prompts kommen
+ohne Taste und nicht angepinnt an) oder das gewählte ersetzen
+(<code>profile_replace</code>). Vor dem Einfügen, dem Ersetzen und dem
+Löschen eines Profils (<code>profile_delete</code>) legt die App eine
+Sicherung im Ordner <code>sicherung</code> ab; scheitert sie, wird nicht
+gelöscht.</p>
+<p><strong>Einstellungen in fünf Reitern (seit 2.4.0).</strong> Diktat
+(<code>SettingsPage</code>), Profile (<code>ProfilePage</code>), KI
+(<code>LlmPage</code>), Prompts (<code>PromptPage</code>) und App
+(<code>AppPage</code>). Schalter, Tasten und Auswahlfelder schreiben
+sofort (<code>apply_cfg</code>). Seiten mit Textfeldern zeigen eine
+Leiste „Ungespeicherte Änderungen“ (<code>Page.unsaved</code>), der
+Reiter trägt so lange einen Punkt (<code>Tabs.mark</code>); nur das
+Sprachmodell wechselt erst mit „Übernehmen“.</p>
 <h2 id="7-daten-auf-dem-rechner">7. Daten auf dem Rechner</h2>
 <p>Alles Eigene, auch der gelernte Wortschatz, liegt unter
 <code>%LOCALAPPDATA%\LocalScribe</code>, also je Windows-Konto (nicht im
@@ -1031,7 +1067,7 @@ ab</td>
 <tr class="odd">
 <td><code>speakers</code></td>
 <td>Sprecher trennen bei Aufnahme und Datei; bei nur einer Stimme bleibt
-der Text unverändert. Einstellbar unter Einstellungen, Allgemein</td>
+der Text unverändert. Einstellbar unter Einstellungen, Diktat</td>
 <td>an (mit 2.1.1 einmal überall wieder eingeschaltet)</td>
 </tr>
 <tr class="even">
@@ -1048,7 +1084,7 @@ ersten Übergabe ist bestätigt (<code>hub.VisitPage._ack</code>)</td>
 </tr>
 <tr class="even">
 <td><code>menu_hidden</code></td>
-<td>abgewählt in den Einstellungen, Reiter Prompts: die Menüpunkte
+<td>abgewählt in den Einstellungen, Reiter App: die Menüpunkte
 <code>Verlauf</code> und <code>Wortschatz</code> und die Auswahl
 <code>Übergabe</code> auf der Seite Aufnahme</td>
 <td>leer</td>
@@ -1061,17 +1097,23 @@ ersten Übergabe ist bestätigt (<code>hub.VisitPage._ack</code>)</td>
 <tr class="even">
 <td><code>mute_others</code></td>
 <td>andere Töne am PC stumm schalten, solange aufgenommen wird
-(Abschnitt 5). Einstellbar unter Einstellungen, Allgemein</td>
+(Abschnitt 5). Einstellbar unter Einstellungen, Diktat</td>
 <td>aus</td>
 </tr>
 <tr class="odd">
-<td><code>learn_edits</code></td>
-<td>aus Verbesserungen im eingefügten Text lernen; liest dafür nach
-einem Diktat das Feld mit dem Cursor (Abschnitt 6). Einstellbar unter
-Einstellungen, Allgemein</td>
+<td><code>ahead</code></td>
+<td>Diktat per Taste: fertige Äußerungen schon beim Sprechen erkennen
+(Abschnitt 5; kein Schalter im Fenster)</td>
 <td>an</td>
 </tr>
 <tr class="even">
+<td><code>learn_edits</code></td>
+<td>aus Verbesserungen im eingefügten Text lernen; liest dafür nach
+einem Diktat das Feld mit dem Cursor (Abschnitt 6). Einstellbar unter
+Einstellungen, Diktat, und im Wörterbuch</td>
+<td>an</td>
+</tr>
+<tr class="odd">
 <td><code>llm</code>, <code>llm_fix</code></td>
 <td>Sprachmodell-Server und Fachkorrektur. Die Fachkorrektur nimmt bei
 OpenRouter und Noirdoc das schnelle Modell aus <code>llm.QUICK</code>,
@@ -1084,7 +1126,7 @@ darauf wartet. Den API-Schlüssel liest <code>llm.get_key</code> je
 Programmlauf einmal aus dem Schlüsselspeicher</td>
 <td>aus</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>llm_profiles</code>, <code>llm_models</code></td>
 <td>gespeicherte Anbieter (Name, Adresse, Modell; der Schlüssel liegt im
 Windows-Schlüsselspeicher) und eigene Modellnamen je Server. Die kurze
@@ -1092,7 +1134,7 @@ Liste je Anbieter steht in <code>llm.PICKS</code>, das erste ist die
 Vorgabe</td>
 <td>leer</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>prompts</code></td>
 <td>Prompts an das Sprachmodell: Name, Anweisung, Taste,
 <code>record</code> (Knopf auf der Seite Aufnahme), <code>list</code>
@@ -1122,14 +1164,14 @@ sie noch der Vorgabe entsprach (<code>config._prompts_v8</code>)</td>
 <td>Aufnahme zeigt Visite, Meeting-Protokoll, Arztbrief,
 Pflegebericht</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>visite_prompt</code></td>
 <td>eigene Anweisung für den Rahmen Notaufnahme; leer = die
 mitgelieferte. Normalstation und Intensivstation haben feste Prompts
 (<code>visite.STATION</code>, <code>visite.ITS</code>)</td>
 <td>leer</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>visite_model</code>, <code>visite_jev</code>,
 <code>visite_rules</code></td>
 <td>Modell für Arztbrief, Visiteneintrag und Übergabe (leer: bei
@@ -1142,47 +1184,48 @@ Jev-Modell (leer: <code>~typesafe/jev-latest</code>), Hausregeln für
 Jev</td>
 <td>leer</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>update_check</code></td>
 <td>einmal am Tag von selbst bei GitHub nach einer neueren Fassung
 fragen</td>
 <td>aus</td>
 </tr>
-<tr class="even">
-<td><code>profile_name</code></td>
-<td>gewähltes Profil am Programmordner; leer = die Daten dieses
-Rechners</td>
+<tr class="odd">
+<td><code>profile_name</code>, <code>profile_label</code></td>
+<td>gewähltes Profil am Programmordner (leer = das Profil dieses
+Rechners) und der eigene Name dieses Profils (leer = Name des
+Windows-Kontos)</td>
 <td>leer</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>training_keep</code></td>
 <td>vorgelesene Übungs- und Prüfsätze als Ton aufheben (kein Schalter im
 Fenster; für eine zentrale Vorgabe)</td>
 <td>an (seit 1.6.0)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>field</code>, <code>training_scores</code></td>
 <td>Fachrichtung im Stimmtraining; Messungen mit Prüfsätzen (Zeitpunkt,
 Wortfehler, Trainingsminuten)</td>
 <td>leer</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>phone</code></td>
 <td>Handy als Mikrofon</td>
 <td>aus</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>model_dir</code></td>
 <td>eigener Ordner mit den Sprachmodellen, zum Beispiel ein
 Netzlaufwerk</td>
 <td>leer</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>live_preview</code> (nur Datei)</td>
 <td>Vorschau auf die laufende Äußerung in der Aufnahme</td>
 <td>an</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>threads</code> (nur Datei)</td>
 <td>Zahl der Rechen-Threads; 0 überlässt es der Laufzeit</td>
 <td>0</td>

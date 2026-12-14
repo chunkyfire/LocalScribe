@@ -216,12 +216,14 @@ DEFAULTS = {
     "llm_fix": False,             # Fachkorrektur: Hörfehler bei Fachbegriffen vom Sprachmodell vorschlagen lassen
     "vocabulary": [],             # eigene Begriffe: nur die richtige Schreibweise, erkannt wird am Klang
     "beam": 8,                    # Dekodieren mit so vielen Kandidaten und Wortschatz-Bonus (beam.py); 0 = einfach
+    "ahead": True,                # Diktat per Taste: fertige Äußerungen schon beim Sprechen erkennen (engine.Ahead)
     "learn_terms": True,          # Fachwörter aus den eigenen Diktaten in den Wortschatz aufnehmen (nur Lexikonwörter)
     "learned": [],                # gelernte Fachwörter (aus Diktaten und eingelesenen Texten)
     "mic_warm": False,            # Mikrofon dauerhaft offen halten: kein Startverzug, erste Silbe bleibt
     "speakers": True,             # Sprecher trennen bei Aufnahme und Datei (bei nur einer Stimme bleibt der Text, wie er ist)
     "update_check": False,        # einmal am Tag still bei GitHub nach einer neueren Fassung fragen; ab Werk nur auf Klick
     "profile_name": "",           # gewähltes Profil am Programmordner (profile\\<Name>); leer = die Daten dieses Rechners
+    "profile_label": "",          # Anzeigename für das Profil dieses Rechners; leer = der Name des Windows-Kontos
     "training_keep": True,        # Stimmtraining: vorgelesene (erfundene) Sätze als Ton aufheben, für ein Nachtraining
     "field": "",                  # Fachrichtung für die Sätze im Stimmtraining; leer = Grundstock
     "training_scores": [],        # Messungen mit Prüfsätzen: Zeitpunkt, Fachrichtung, Wortfehler, Trainingsminuten
@@ -490,10 +492,13 @@ def save(cfg: dict) -> None:
     _profile_save(cfg)
 
 
-# ---- Profile: mehrere Personen an einem Programmordner (oft ein Netzlaufwerk, viele Rechner) ----
-# Ein Profil ist ein Ordner profile\<Name> neben dem Programm: profil.json mit den persönlichen Einstellungen und
-# training\ mit den Stimmaufnahmen. Kein Passwort, keine Rollen: Wer den Programmordner starten darf, kann jedes
-# Profil wählen. Verlauf, Fälle, Protokoll und Schlüssel bleiben im Windows-Konto des Rechners.
+# ---- Profile ----
+# Jede Person hat von selbst ein Profil: das Profil dieses Rechners. Es liegt in config.json im Windows-Konto und
+# heißt im Fenster wie das Konto (oder so, wie man es nennt: profile_label). Dazu kommen beliebig viele weitere
+# Profile für mehrere Personen an einem Programmordner (oft ein Netzlaufwerk, viele Rechner): je ein Ordner
+# profile\<Name> neben dem Programm, mit profil.json (die persönlichen Einstellungen) und training\ (die
+# Stimmaufnahmen). Kein Passwort, keine Rollen: Wer den Programmordner starten darf, kann jedes Profil wählen.
+# Verlauf, Fälle, Protokoll und Schlüssel bleiben im Windows-Konto des Rechners.
 PROFILES = "profile"
 PROFILE_FILE = "profil.json"
 COPIES = "profil-kopie"       # letzte Kopie je Profil auf diesem Rechner, falls der Programmordner gerade fehlt
@@ -552,25 +557,47 @@ def _writable(folder: Path) -> bool:
 
 
 def profiles_on() -> bool:
-    """Bietet das Fenster Profile an? Ja, wenn es den Ordner „profile“ neben dem Programm gibt, oder wenn das Programm
-    auf einem Netzlaufwerk liegt, in das sich schreiben lässt: Dann legt das erste Profil den Ordner an."""
-    root = profile_root()
-    if root is None:
-        return False
-    try:
-        if root.is_dir():
-            return True
-        return _remote(root.parent) and _writable(root.parent)
-    except OSError:
-        return False
+    """Lassen sich an diesem Programm weitere Profile anlegen und wählen? Seit 2.4.0 immer, wenn die App als
+    Programm läuft: Der Ordner „profile“ entsteht mit dem ersten Profil. Bis 2.3.2 musste man Profile erst
+    einschalten. Aus dem Quelltext gestartet gibt es keinen Programmordner und nur das Profil dieses Rechners."""
+    return profile_root() is not None
 
 
 def profiles_enable() -> None:
-    """Profile an einem Programmordner einschalten, der nicht auf einem Netzlaufwerk liegt (legt den Ordner an)."""
+    """Den Ordner „profile“ neben dem Programm anlegen. Nötig ist das nicht mehr: Das erste Profil legt ihn an."""
     root = profile_root()
     if root is None:
-        raise ValueError("Profile gibt es nur im installierten Programm.")
+        raise ValueError("Weitere Profile gibt es nur im installierten Programm.")
     root.mkdir(parents=True, exist_ok=True)
+
+
+_account = None
+
+
+def account_name() -> str:
+    """Anzeigename des Windows-Kontos („Cem Özel“), sonst der Anmeldename; leer, wenn beides fehlt."""
+    global _account
+    if _account is None:
+        name = ""
+        try:
+            import ctypes
+            size = ctypes.c_ulong(0)
+            ctypes.windll.secur32.GetUserNameExW(3, None, ctypes.byref(size))        # 3 = NameDisplay
+            if size.value:
+                buf = ctypes.create_unicode_buffer(size.value + 1)
+                if ctypes.windll.secur32.GetUserNameExW(3, buf, ctypes.byref(size)):
+                    name = buf.value.strip()
+        except Exception:
+            name = ""
+        _account = (name or os.environ.get("USERNAME") or "").strip()[:40]
+    return _account
+
+
+def local_name(cfg=None) -> str:
+    """Wie das Profil dieses Rechners im Fenster heißt: so, wie man es genannt hat (profile_label), sonst wie das
+    Windows-Konto. Dieses Profil hat jede Person von selbst, ohne etwas anzulegen."""
+    own = str((cfg or {}).get("profile_label") or "").strip()
+    return own or account_name() or "Mein Profil"
 
 
 def profile_names() -> list:
@@ -713,7 +740,9 @@ def profile_create(name: str, cfg=None) -> str:
         _write(root / name / PROFILE_FILE, {**_personal(cfg if cfg is not None else DEFAULTS),
                                             "config_version": DEFAULTS["config_version"]})
     except OSError as e:
-        raise ValueError(f"Der Programmordner lässt sich nicht beschreiben ({e}).") from e
+        raise ValueError("Im Programmordner lässt sich kein Profil anlegen: Er ist schreibgeschützt "
+                         f"({e.strerror or e}). Wer dort schreiben darf, legt einmal den Ordner „{PROFILES}“ an "
+                         "und gibt ihn zum Schreiben frei.") from e
     return name
 
 
@@ -734,6 +763,115 @@ def profile_use(cfg: dict, name: str) -> None:
     for k in PERSONAL:
         cfg[k] = copy.deepcopy(fresh[k] if k in fresh else DEFAULTS[k])
     save(cfg)
+
+
+def profile_data(name: str, cfg=None) -> dict:
+    """Die persönlichen Einstellungen eines Profils, ohne es zu wählen. name leer: das Profil dieses Rechners.
+    cfg: die Einstellungen, die gerade gelten; für das gewählte Profil ist das der frischeste Stand."""
+    if cfg is not None and name == ACTIVE:
+        return {k: copy.deepcopy(cfg.get(k, DEFAULTS[k])) for k in PERSONAL}
+    if name:
+        root = profile_root()
+        data = _read(root / name / PROFILE_FILE) if root is not None else None
+        if data is None:
+            data = (_read(_copy_file(name)) or {}).get("data") or {}
+    else:
+        data = _read(FILE) or {}
+    return {k: copy.deepcopy(data.get(k, DEFAULTS[k])) for k in PERSONAL}
+
+
+def profile_info(name: str, cfg=None) -> dict:
+    """Zahlen zu einem Profil für die Übersicht: Einträge im Wörterbuch (mit den Berichtigungen), eigene und
+    gelernte Begriffe, Textbausteine, Prompts, Stimmaufnahmen."""
+    d = profile_data(name, cfg)
+    voice = voice_dir(name)
+    try:
+        clips = sum(1 for _ in voice.rglob("*.wav")) if voice.is_dir() else 0
+    except OSError:
+        clips = 0
+    return {"dictionary": len(d.get("dictionary") or {}) + len(d.get("corrections") or []),
+            "vocabulary": len(d.get("vocabulary") or []) + len(d.get("learned") or []),
+            "snippets": len(d.get("snippets") or {}), "prompts": len(d.get("prompts") or []), "voice": clips}
+
+
+def profile_rename(cfg: dict, old: str, new: str) -> str:
+    """Ein Profil umbenennen. old leer: Das Profil dieses Rechners bekommt einen Anzeigenamen (leer = wieder der Name
+    des Windows-Kontos). Sonst wird der Ordner profile\\<old> umbenannt; ein anderer Rechner, der dieses Profil
+    gewählt hatte, wählt es unter dem neuen Namen neu."""
+    global ACTIVE
+    if not old:
+        cfg["profile_label"] = str(new or "").strip()[:40]
+        save(cfg)
+        return local_name(cfg)
+    name = clean_name(new)
+    if not name:
+        raise ValueError("Bitte einen Namen eingeben (ohne Sonderzeichen wie / : * ?).")
+    root = profile_root()
+    if root is None or not (root / old / PROFILE_FILE).is_file():
+        raise ValueError(f"Das Profil „{old}“ ist gerade nicht erreichbar.")
+    if name == old:
+        return name
+    if name.lower() != old.lower() and name.lower() in (n.lower() for n in profile_names()):
+        raise ValueError(f"Das Profil „{name}“ gibt es schon.")
+    if old == ACTIVE:
+        save(cfg)                                        # erst den jetzigen Stand ins Profil
+    try:
+        os.rename(root / old, root / name)
+    except OSError as e:
+        raise ValueError(f"Der Ordner des Profils lässt sich nicht umbenennen ({e.strerror or e}).") from e
+    for kept, target in ((_copy_file(old), _copy_file(name)), (DIR / COPIES / old, DIR / COPIES / name)):
+        try:                                             # die Kopie auf diesem Rechner zieht mit
+            if kept.exists():
+                os.replace(kept, target)
+        except OSError:
+            pass
+    if old == ACTIVE:
+        ACTIVE = name
+        cfg["profile_name"] = name
+        save(cfg)
+    return name
+
+
+def profile_delete(cfg: dict, name: str) -> Path:
+    """Ein Profil löschen: den Ordner profile\\<Name> samt Stimmaufnahmen. Vorher legt LocalScribe das Profil als Datei
+    in den Ordner „sicherung“ (die letzten fünf bleiben); daraus lässt es sich wieder importieren. Gelingt die
+    Sicherung nicht, wird nichts gelöscht. Das Profil dieses Rechners lässt sich nicht löschen. Gibt den Pfad der
+    Sicherung zurück."""
+    if not name:
+        raise ValueError("Das Profil dieses Rechners gehört zum Windows-Konto und lässt sich nicht löschen.")
+    root = profile_root()
+    try:
+        there = root is not None and (root / name).is_dir()
+    except OSError:
+        there = False
+    if not there:
+        raise ValueError(f"Das Profil „{name}“ ist gerade nicht erreichbar.")
+    try:
+        folder = DIR / BACKUPS
+        folder.mkdir(parents=True, exist_ok=True)
+        kept = folder / f"profil-{name}-{time.strftime('%Y-%m-%d-%H%M%S')}{PROFILE}"
+        if name == ACTIVE:
+            save(cfg)
+        profile_export(kept, name, cfg)
+        for old in sorted(folder.glob(f"profil-*{PROFILE}"), key=lambda f: f.stat().st_mtime)[:-5]:
+            old.unlink()
+    except (OSError, ValueError) as e:
+        raise ValueError(f"Die Sicherung vor dem Löschen ist nicht gelungen ({e}). Gelöscht wurde nichts.") from e
+    if name == ACTIVE:
+        profile_use(cfg, "")
+    try:
+        shutil.rmtree(root / name)
+    except OSError as e:
+        raise ValueError(f"Das Profil lässt sich nicht löschen ({e.strerror or e}). Die Sicherung liegt in {kept}.") from e
+    for left in (_copy_file(name), DIR / COPIES / name):
+        try:
+            if left.is_dir():
+                shutil.rmtree(left)
+            elif left.exists():
+                left.unlink()
+        except OSError:
+            pass
+    return kept
 
 
 def voice_dir(name=None) -> Path:
@@ -833,12 +971,14 @@ def export(path) -> int:
     return count
 
 
-def _voice_in(z) -> int:
-    """Stimmaufnahmen aus einem Profil dazulegen: Vorhandene Dateien bleiben, das Verzeichnis wird ergänzt."""
+def _voice_in(z, base=None) -> int:
+    """Stimmaufnahmen aus einem Profil dazulegen: Vorhandene Dateien bleiben, das Verzeichnis wird ergänzt.
+    base: Ordner der Stimmaufnahmen, in den sie kommen; ohne Angabe der des gewählten Profils."""
     count = 0
+    base = Path(base) if base is not None else voice_dir()
     names = [n for n in z.namelist() if n.startswith(VOICE + "/") and ".." not in n and not n.endswith("/")]
     for name in (n for n in names if n.endswith(".jsonl")):
-        folder = voice_dir() / Path(name).parent.relative_to(VOICE)
+        folder = base / Path(name).parent.relative_to(VOICE)
         folder.mkdir(parents=True, exist_ok=True)
         new = []
         for line in z.read(name).decode("utf-8", "replace").splitlines():
@@ -891,6 +1031,123 @@ def restore(path) -> dict:
         with profile:
             cfg["_voice"] = _voice_in(profile)        # nur für die Meldung, wird nicht gespeichert
     return cfg
+
+
+# ---- Profil als Datei: exportieren, ansehen, importieren ----
+# Anders als export() und restore() oben (die vollständige Sicherung aller Einstellungen) enthält ein exportiertes
+# Profil nur das Persönliche (PERSONAL) und die Stimmaufnahmen: nichts vom Gerät, keine Anbieter, kein Verlauf, keine
+# Schlüssel. Es steht in der ZIP-Datei unter einem eigenen Namen (profil.json); ältere Fassungen von LocalScribe
+# lehnen eine solche Datei deshalb ab, statt mit ihr die Geräteeinstellungen zurückzusetzen.
+PROFILE_ONLY = "profil.json"
+
+
+def profile_export(path, name=None, cfg=None, voice=True) -> int:
+    """Ein Profil in eine Datei schreiben (ZIP, Endung .lsprofil), zum Mitnehmen an einen anderen Rechner oder zum
+    Weitergeben: Wörterbuch, Wortschatz, Berichtigungen, Textbausteine, Prompts, Tasten, mit voice auch die
+    Stimmaufnahmen. name: None = das gewählte Profil, leer = das Profil dieses Rechners. Gibt die Zahl der
+    Aufnahmen zurück."""
+    import zipfile
+    name = ACTIVE if name is None else name
+    data = profile_data(name, cfg)
+    shown = name or local_name(cfg if cfg is not None else (_read(FILE) or {}))
+    count, folder = 0, voice_dir(name)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(PROFILE_ONLY, json.dumps({**data, "config_version": DEFAULTS["config_version"], "kind": "profil",
+                                             "name": shown}, indent=2, ensure_ascii=False))
+        for f in sorted(folder.rglob("*")) if voice and folder.is_dir() else []:
+            if f.is_file() and f.suffix in (".wav", ".jsonl"):
+                z.write(f, f"{VOICE}/{f.relative_to(folder).as_posix()}")
+                count += f.suffix == ".wav"
+    return count
+
+
+def profile_peek(path) -> dict:
+    """Eine Profil- oder Einstellungsdatei ansehen, ohne etwas zu ändern: {"name", "data", "voice", "full"}. data ist
+    der persönliche Teil, voice die Zahl der Stimmaufnahmen; full sagt, dass die Datei eine vollständige Sicherung
+    mit Geräteeinstellungen ist. Liest auch Profile und Sicherungen älterer Fassungen."""
+    import zipfile
+    voice = 0
+    try:
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as z:
+                names = z.namelist()
+                stored = json.loads(z.read(PROFILE_ONLY if PROFILE_ONLY in names else SETTINGS).decode("utf-8-sig"))
+                voice = sum(1 for n in names if n.startswith(VOICE + "/") and n.lower().endswith(".wav"))
+        else:
+            stored = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, KeyError) as e:
+        raise ValueError(f"Die Datei lässt sich nicht lesen ({e}).") from e
+    if not isinstance(stored, dict) or not ({"hotkey_hold", "dictionary", "prompts", "vocabulary"} & set(stored)):
+        raise ValueError("Das ist keine Profildatei von LocalScribe.")
+    version = int(stored.get("config_version") or 1)
+    data = {k: copy.deepcopy(stored[k]) for k in PERSONAL if k in stored}
+    if version < 9 and "prompts" in data:                 # Datei aus einer älteren Fassung
+        data["prompts"] = _prompts_up(data["prompts"], version)
+    return {"name": str(stored.get("name") or stored.get("profile_name") or "").strip(), "data": data, "voice": voice,
+            "full": stored.get("kind") != "profil" and "llm" in stored}
+
+
+def profile_import_new(path, name: str) -> str:
+    """Aus einer Datei ein neues Profil anlegen (profile\\<Name>), mit ihren Stimmaufnahmen. Gibt den Namen zurück."""
+    import zipfile
+    data = profile_peek(path)["data"]
+    name = profile_create(name, {**_personal(DEFAULTS), **data})
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            _voice_in(z, profile_root() / name / VOICE)
+    return name
+
+
+def profile_merge(cfg: dict, path) -> dict:
+    """Aus einer Datei ins gewählte Profil übernehmen, was dort noch fehlt. Nichts Vorhandenes wird überschrieben:
+    gedacht für den Wortschatz einer Kollegin oder einer Station. Tasten, Schalter und Stimmaufnahmen der Datei
+    bleiben draußen; übernommene Prompts kommen ohne Halte-Taste und nicht angepinnt. Gibt zurück, wie viel
+    dazugekommen ist."""
+    data = profile_peek(path)["data"]
+    backup("vor-import")
+    added = {}
+    for key in ("dictionary", "snippets", "commands"):
+        mine = dict(cfg.get(key) or {})
+        known = {str(k).lower() for k in mine}
+        new = {k: v for k, v in (data.get(key) or {}).items() if str(k).lower() not in known}
+        mine.update(copy.deepcopy(new))
+        cfg[key], added[key] = mine, len(new)
+    known = {str(w).lower() for key in ("vocabulary", "learned") for w in cfg.get(key) or []}
+    added["vocabulary"] = 0
+    for key in ("vocabulary", "learned"):
+        new = []
+        for w in data.get(key) or []:
+            if str(w).lower() not in known:
+                known.add(str(w).lower())
+                new.append(w)
+        cfg[key] = list(cfg.get(key) or []) + new
+        added["vocabulary"] += len(new)
+    pairs = [list(c) for c in cfg.get("corrections") or []]
+    seen = {tuple(str(x).lower() for x in c) for c in pairs}
+    new = [list(c) for c in data.get("corrections") or [] if tuple(str(x).lower() for x in c) not in seen]
+    cfg["corrections"], added["corrections"] = pairs + new, len(new)
+    names = {str(p.get("name") or "").lower() for p in cfg.get("prompts") or []}
+    new = [{**copy.deepcopy(p), "hotkey": [], "pin": False} for p in data.get("prompts") or []
+           if p.get("name") and str(p["name"]).lower() not in names]
+    cfg["prompts"], added["prompts"] = list(cfg.get("prompts") or []) + new, len(new)
+    save(cfg)
+    return added
+
+
+def profile_replace(cfg: dict, path) -> int:
+    """Das gewählte Profil durch den Inhalt einer Datei ersetzen: für den Umzug auf einen anderen Rechner. Vorher
+    legt LocalScribe eine Sicherung ab. Die Stimmaufnahmen der Datei kommen zu den vorhandenen dazu; ihre Zahl
+    kommt zurück."""
+    import zipfile
+    data = profile_peek(path)["data"]
+    backup("vor-import")
+    for k, v in data.items():
+        cfg[k] = copy.deepcopy(v)
+    save(cfg)
+    if not zipfile.is_zipfile(path):
+        return 0
+    with zipfile.ZipFile(path) as z:
+        return _voice_in(z)
 
 
 def prompt_by_name(cfg: dict, name: str):

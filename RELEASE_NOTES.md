@@ -1,3 +1,31 @@
+## LocalScribe 2.4.0
+
+- **Profile sind von Anfang an da.** Unten links im Fenster steht immer, wer diktiert. Dein erstes Profil hast du von
+  selbst: Es gehört zu deinem Windows-Konto und heißt wie das Konto; umbenennen geht jederzeit. Weitere Profile legst
+  du mit einem Klick an, zum Beispiel für jede Person an einem gemeinsamen Arbeitsplatz. Das Einschalten in den
+  Einstellungen entfällt. An deinen Daten ändert sich nichts: Was bisher „Dieser Rechner“ hieß, ist jetzt dein Profil.
+- **Profile exportieren und importieren.** „Exportieren“ schreibt ein Profil in eine Datei: Wörterbuch, Wortschatz,
+  gelernte Berichtigungen, Textbausteine, Prompts, Tasten und Stimmaufnahmen. Vom Gerät steht nichts darin, auch kein
+  Verlauf und kein Schlüssel. „Importieren“ legt daraus ein neues Profil an, fügt nur Neues in das gewählte ein (für
+  den Wortschatz einer Kollegin oder Station) oder ersetzt es (für den Umzug auf einen anderen Rechner). Wird ein
+  Profil gelöscht, legt LocalScribe vorher eine Sicherung ab.
+- **Einstellungen neu geordnet: fünf Reiter statt drei.** Diktat (Tasten, Mikrofon, Text, Sprachmodell, Handy als
+  Mikrofon), Profile (Profile, Verlauf, Sicherung, Speicherort), KI (Anbieter, Modell, Schutz vor dem Versand), Prompts
+  (Sammlung, Ausprobieren, Übergabe mit Hausregeln) und App (Menü, Start mit Windows, Updates, Über).
+- **Kein vergessener Klick auf „Speichern“ mehr.** Schalter, Tasten und Auswahlfelder gelten sofort. Wo Text getippt
+  wird (Anbieter und Schlüssel, Prompts, Hausregeln), erscheint oben eine Leiste „Ungespeicherte Änderungen“ mit
+  „Speichern“ und „Verwerfen“. Sie bleibt beim Rollen stehen, der Reiter trägt so lange einen Punkt, und beim Wechsel
+  des Reiters bleibt die Eingabe erhalten. Nur das Sprachmodell wechselt erst mit „Übernehmen“.
+- **Lernen aus Verbesserungen steht auch beim Wörterbuch.** Der Schalter ist jetzt auch dort, wo die gelernten Einträge
+  landen; unten rechts steht, in welches Profil geschrieben wird.
+- **Lange Diktate sind schneller fertig.** Beim Diktat per Taste erkennt LocalScribe fertige Sätze jetzt schon, während
+  du noch sprichst. Nach dem Loslassen fehlt nur noch der letzte Satz; die Wartezeit wächst nicht mehr mit der Länge
+  des Diktats. Gemessen auf einem schnellen PC: Nach 31 Sekunden Diktat stand der Text bisher nach 1,2 Sekunden da,
+  jetzt nach 0,1; nach 38 Sekunden bisher nach 1,5, jetzt nach 0,3. Der Text ist Wort für Wort derselbe. Je länger das
+  Diktat und je langsamer der Rechner, desto größer der Unterschied. Abschalten: `"ahead": false` in der `config.json`.
+- Ein gewähltes Mikrofon, das gerade nicht angeschlossen ist, bleibt gewählt, statt beim nächsten Speichern still auf
+  das Standardgerät zu fallen.
+
 ## LocalScribe 2.3.2
 
 - **Seite Aufnahme: Der fertige Text steht wieder in der normalen Textfarbe.** Bisher erbte er das Grau der Vorschau,

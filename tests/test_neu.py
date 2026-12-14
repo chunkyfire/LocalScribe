@@ -169,6 +169,82 @@ rec._callback(block, 1600, None, None)
 audio = rec.stop()
 check("Ohne Dauerbetrieb: öffnen, aufnehmen, schließen", len(opened) == 2 and not opened[1].open and len(audio) == 1600)
 
+# ----- Vorarbeit beim Diktat per Taste: fertige Äußerungen schon beim Sprechen erkennen (engine.Ahead)
+import time as _time
+
+
+class _LoudVad:
+    """Sprache = lauter Rahmen. Das echte Netz braucht echte Sprache; hier geht es nur um die Schnittstellen."""
+
+    def __call__(self, frame):
+        return 0.9 if float(np.sqrt(np.mean(frame * frame))) > 0.05 else 0.02
+
+
+class _Heard:
+    """Erkennung, die festhält, welche Stücke sie bekommen hat."""
+
+    def __init__(self, fail_at=None):
+        self.seen, self.fail_at = [], fail_at
+
+    def recognize(self, chunk):
+        if self.fail_at is not None and len(self.seen) >= self.fail_at:
+            raise RuntimeError("Erkennung kaputt")
+        self.seen.append(len(chunk))
+        return f"{len(chunk)}:{float(np.abs(chunk).sum()):.3f}"
+
+
+_vad, engine.Vad = engine.Vad, _LoudVad
+_rng = np.random.default_rng(7)
+_loud = lambda sec: (_rng.standard_normal(int(sec * 16000)) * 0.2).astype(np.float32)
+_soft = lambda sec: (_rng.standard_normal(int(sec * 16000)) * 0.001).astype(np.float32)
+_take = np.concatenate([_soft(0.4), _loud(2.1), _soft(0.7), _loud(13.5), _soft(0.5), _loud(0.9), _soft(1.2), _loud(3.3),
+                        _soft(0.45), _loud(1.7)])       # sechs Äußerungen, eine länger als ein Stück sein darf
+
+
+def _live(heard, wait=True, sizes=(160, 441, 1600, 512, 37, 3000)):
+    """Ein Diktat wie vom Mikrofon: Blöcke wechselnder Größe, die Vorarbeit hört mit. Gibt (Vorarbeit, Ton) zurück."""
+    rec.start()
+    ahead = engine.Ahead(rec, heard)
+    pos = k = 0
+    while pos < len(_take):
+        n = sizes[k % len(sizes)]
+        rec._callback(_take[pos:pos + n].reshape(-1, 1), n, None, None)
+        pos, k = pos + n, k + 1
+    limit = _time.time() + 20
+    while wait and ahead.samples < len(_take) and not ahead.failed and _time.time() < limit:
+        _time.sleep(0.01)
+    ahead.halt()
+    return ahead, rec.stop()
+
+
+_ref = engine.Transcriber.transcribe(_Heard(), _take)          # der bisherige Weg: der ganze Ton nach dem Loslassen
+_h = _Heard()
+_a, audio = _live(_h)
+_early, _text = _a.early, _a.finish(audio)
+check("Vorarbeit: derselbe Text wie aus dem ganzen Ton; beim Loslassen fehlt nur noch die letzte Äußerung",
+      len(audio) == len(_take) and _text == _ref and _ref.count(" ") >= 5 and _early == len(_h.seen) - 1,
+      f"{_early} von {len(_h.seen)} vorab")
+_a, audio = _live(_Heard(), wait=False)
+check("Vorarbeit: Wird losgelassen, bevor sie nachgekommen ist, holt sie den Rest aus dem fertigen Ton",
+      _a.finish(audio) == _ref)
+engine.log.disabled = True                                     # der erwartete Fehler soll das Protokoll nicht füllen
+_a, audio = _live(_Heard(fail_at=2))
+engine.log.disabled = False
+check("Vorarbeit: Scheitert die Erkennung eines Stücks, entsteht der Text wie bisher aus dem ganzen Ton",
+      _a.failed and _a.finish(audio) is None)
+_a, audio = _live(_Heard())
+_other = audio.copy()
+_other[-4000:] += 0.5
+check("Vorarbeit: Passt der fertige Ton nicht zum Gehörten, zählt sie nicht", _a.finish(_other) is None)
+_a, audio = _live(_Heard())
+check("Vorarbeit: Ist der fertige Ton kürzer als das Gehörte, zählt sie nicht", _a.finish(audio[:8000]) is None)
+rec._rate = 48000
+check("Vorarbeit nur, wenn das Mikrofon direkt 16 kHz liefert", not engine.Ahead.fits(rec))
+rec._rate = 16000
+check("Vorarbeit ist ab Werk an und in den Einstellungen abschaltbar (\"ahead\")",
+      config.DEFAULTS.get("ahead") is True and engine.Ahead.fits(rec))
+engine.Vad = _vad
+
 # ----- Modellordner
 with tempfile.TemporaryDirectory() as tmp:
     old = config.DIR
@@ -925,11 +1001,13 @@ try:
     P=lambda n,t: {"name":n,"text":t}
     check("Zusammenführen: Aufträge nach Namen", [p["text"] for p in M([P("A","1"),P("B","1")],[P("A","2"),P("B","1")],[P("A","1"),P("B","1"),P("C","1")])] == ["2","1","1"])
     check("Namen: Sonderzeichen raus, reservierte nicht", config.clean_name(' Dr. A/B:C? ') == "Dr. ABC" and config.clean_name("con") == "" and config.clean_name("_x") == "")
-    # ohne Profilordner: nichts angeboten, alles wie bisher
+    # ab Werk (seit 2.4.0): Profile werden angeboten, ohne dass jemand etwas einschaltet; gewählt ist das Profil dieses Rechners
     pc(1); cfg = config.load()
-    check("Ohne Ordner „profile“ und ohne Netzlaufwerk gibt es keine Profile", not config.profiles_on() and config.ACTIVE == "")
+    check("Ab Werk werden Profile angeboten; der Ordner „profile“ entsteht erst mit dem ersten Profil",
+          config.profiles_on() and config.ACTIVE == "" and not config.PROFILE_ROOT.exists() and config.profile_names() == [])
+    check("Das Profil dieses Rechners hat von selbst einen Namen", config.local_name(cfg) != "" and cfg["profile_label"] == "")
     cfg["dictionary"] = {"Riba": "RIVA"}; cfg["microphone"] = "Mikro PC1"; config.save(cfg)
-    config.profiles_enable(); check("Einschalten legt den Ordner an", config.profiles_on() and config.profile_names() == [])
+    config.profiles_enable(); check("Der Ordner lässt sich auch vorab anlegen", config.profiles_on() and config.profile_names() == [])
     # erstes Profil nimmt die Daten dieses Rechners mit
     name = config.profile_create("Cem", cfg); config.profile_use(cfg, name)
     check("Profil angelegt, gewählt, gemerkt", config.ACTIVE == "Cem" and cfg["profile_name"] == "Cem" and config.profile_names() == ["Cem"])
@@ -984,6 +1062,78 @@ try:
     # gelöschtes Profil
     _shutil.rmtree(config.PROFILE_ROOT / "Station 3"); cfg = config.load()
     check("Profil gelöscht: zurück zu „Dieser Rechner“", config.ACTIVE == "" and cfg["profile_name"] == "" and cfg["dictionary"] == {"Riba": "RIVA"})
+
+    # ---- 2.4.0: Profil dieses Rechners mit Namen, umbenennen, löschen mit Sicherung, exportieren und importieren ----
+    import wave as _wave
+    pc(3); c = config.load()
+    config.profile_rename(c, "", "Dr. Sommer")
+    check("Eigener Anzeigename für das Profil dieses Rechners", config.local_name(c) == "Dr. Sommer"
+          and json.loads(config.FILE.read_text("utf8"))["profile_label"] == "Dr. Sommer" and config.ACTIVE == "")
+    c["dictionary"] = {"Riba": "RIVA"}; c["vocabulary"] = ["Apixaban"]; c["snippets"] = {"nb": "Normalbefund"}; c["microphone"] = "Mikro PC3"; config.save(c)
+    check("Zahlen eines Profils für die Übersicht", config.profile_info("", c) == {"dictionary": 1, "vocabulary": 1, "snippets": 1, "prompts": len(c["prompts"]), "voice": 0}, config.profile_info("", c))
+    _vd = config.voice_dir(""); _vd.mkdir(parents=True)
+    with _wave.open(str(_vd / "a.wav"), "wb") as _w:
+        _w.setnchannels(1); _w.setsampwidth(2); _w.setframerate(16000); _w.writeframes(b"\0\0" * 100)
+    (_vd / "index.jsonl").write_text(json.dumps({"audio": "a.wav", "text": "x"}) + "\n", "utf8")
+    f = tmp / "sommer.lsprofil"; n = config.profile_export(f, None, c)
+    with _zipfile.ZipFile(f) as _z:
+        _names = _z.namelist(); _inner = json.loads(_z.read("profil.json"))
+    check("Export eines Profils: nur Persönliches und die Stimmaufnahmen, nichts vom Gerät",
+          n == 1 and "microphone" not in _inner and "llm" not in _inner and "phone" not in _inner and _inner["kind"] == "profil"
+          and _inner["name"] == "Dr. Sommer" and _inner["dictionary"] == {"Riba": "RIVA"} and "training/a.wav" in _names, (n, _names))
+    try: config.restore(f); _old = False
+    except ValueError as e: _old = "lässt sich nicht lesen" in str(e)
+    check("Die vollständige Rückholung (und jede ältere Fassung) lehnt eine Profildatei ab, statt das Gerät zurückzusetzen", _old)
+    _pk = config.profile_peek(f)
+    check("Profildatei ansehen ändert nichts", _pk["name"] == "Dr. Sommer" and _pk["voice"] == 1 and _pk["full"] is False and _pk["data"]["vocabulary"] == ["Apixaban"])
+    name = config.profile_import_new(f, "Station 5")
+    check("Import als neues Profil, mit Stimmaufnahmen", name == "Station 5" and "Station 5" in config.profile_names()
+          and (config.PROFILE_ROOT / "Station 5" / "training" / "a.wav").is_file() and config.profile_info("Station 5")["voice"] == 1
+          and config.profile_data("Station 5")["dictionary"] == {"Riba": "RIVA"} and config.ACTIVE == "")
+    try: config.profile_import_new(f, "station 5"); dup = False
+    except ValueError: dup = True
+    check("Import: Ein vergebener Name wird abgelehnt", dup)
+    _o = json.loads(json.dumps({k: c[k] for k in config.PERSONAL if k in c}))
+    _o.update(dictionary={"riba": "FALSCH", "Kwick": "Quick"}, vocabulary=["apixaban", "Edoxaban"], learned=["Tresiba"], corrections=[["Kabel", "Cave"]],
+              snippets={"NB": "anders", "abd": "Abdomen weich"}, hotkey_hold=["f7"],
+              prompts=c["prompts"] + [{"name": "Konsil", "hotkey": ["f9"], "text": "Schreibe ein Konsil.", "pin": True}])
+    g = tmp / "kollegin.json"; g.write_text(json.dumps({**_o, "kind": "profil", "name": "Kollegin", "config_version": 10}), "utf8")
+    _hold = list(c["hotkey_hold"]); add = config.profile_merge(c, g)
+    check("Einfügen: Nur Neues kommt dazu, nichts wird überschrieben, Tasten bleiben",
+          add == {"dictionary": 1, "snippets": 1, "commands": 0, "vocabulary": 2, "corrections": 1, "prompts": 1}
+          and c["dictionary"] == {"Riba": "RIVA", "Kwick": "Quick"} and c["vocabulary"] == ["Apixaban", "Edoxaban"] and c["learned"] == ["Tresiba"]
+          and c["snippets"]["nb"] == "Normalbefund" and c["hotkey_hold"] == _hold
+          and c["prompts"][-1] == {"name": "Konsil", "hotkey": [], "text": "Schreibe ein Konsil.", "pin": False}, add)
+    check("Einfügen legt vorher eine Sicherung ab", len(list((config.DIR / "sicherung").glob("einstellungen-*vor-import.json"))) == 1)
+    check("Zweimal einfügen bringt nichts Neues", sum(config.profile_merge(c, g).values()) == 0)
+    c2 = config.load(); cnt = config.profile_replace(c2, f)
+    check("Ersetzen: der Stand der Datei gilt, das Gerät bleibt", c2["dictionary"] == {"Riba": "RIVA"} and c2["vocabulary"] == ["Apixaban"] and cnt == 0 and c2["microphone"] == "Mikro PC3")
+    config.profile_use(c2, "Station 5"); c2["dictionary"]["Neu"] = "neu"; config.save(c2)
+    new = config.profile_rename(c2, "Station 5", "Station 5 Nacht")
+    check("Umbenennen des gewählten Profils: Ordner, Wahl und Kopie ziehen mit",
+          new == "Station 5 Nacht" and config.ACTIVE == new and c2["profile_name"] == new and new in config.profile_names()
+          and "Station 5" not in config.profile_names() and config.profile_data(new)["dictionary"].get("Neu") == "neu"
+          and (config.DIR / "profil-kopie" / f"{new}.json").is_file() and not (config.DIR / "profil-kopie" / "Station 5.json").exists())
+    try: config.profile_rename(c2, new, "Cem"); clash = False
+    except ValueError: clash = True
+    check("Umbenennen auf einen vergebenen Namen wird abgelehnt", clash and config.ACTIVE == new)
+    c3 = config.load()
+    check("Nach einem Neustart gilt das umbenannte Profil", config.ACTIVE == new and c3["dictionary"].get("Neu") == "neu")
+    try: config.profile_delete(c3, ""); nodel = False
+    except ValueError: nodel = True
+    check("Das Profil dieses Rechners lässt sich nicht löschen", nodel)
+    kept = config.profile_delete(c3, new)
+    check("Löschen: vorher eine Sicherung, dann zurück auf das Profil dieses Rechners",
+          kept.is_file() and new not in config.profile_names() and config.ACTIVE == "" and c3["profile_name"] == ""
+          and c3["dictionary"] == {"Riba": "RIVA"} and not (config.DIR / "profil-kopie" / f"{new}.json").exists())
+    back = config.profile_import_new(kept, "Wieder da")
+    check("Aus der Sicherung lässt sich das gelöschte Profil wieder importieren", config.profile_data(back)["dictionary"].get("Neu") == "neu" and config.profile_info(back)["voice"] == 1)
+    full = tmp / "alt.lsprofil"; nn = config.export(full); _pk = config.profile_peek(full)
+    check("Vollständige Sicherung: als Profil lesbar und als vollständig erkannt", _pk["full"] is True and _pk["data"]["dictionary"] == {"Riba": "RIVA"} and _pk["voice"] == nn == 1)
+    bad = tmp / "leer.json"; bad.write_text("{}", "utf8")
+    try: config.profile_peek(bad); b = False
+    except ValueError as e: b = "keine Profildatei" in str(e)
+    check("Eine fremde Datei wird abgelehnt", b)
 finally:
     config.DIR, config.FILE = _real
     config.PROFILE_ROOT, config.ACTIVE, config.OFFLINE, config._base = None, "", False, {}

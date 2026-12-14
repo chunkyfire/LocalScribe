@@ -147,7 +147,92 @@ def stored_check():
     stored = json.loads(config.FILE.read_text(encoding="utf-8"))
     check("Einstellungen gespeichert, kein Schlüssel in der Datei",
           stored["llm"]["enabled"] is True and "key" not in json.dumps(stored["llm"]).lower())
-    finish()
+    ahead_check()
+
+
+def ahead_check():
+    """Vorarbeit beim Sprechen (engine.Ahead): dreimal derselbe Satz mit Pausen, blockweise wie vom Mikrofon."""
+    from diktat import engine
+
+    class Mic:
+        _rate = 16000
+
+        def __init__(self):
+            self._frames = []
+
+    global take
+    gap = np.zeros(int(0.8 * 16000), dtype=np.float32)
+    take = np.concatenate([audio, gap, audio, gap, audio])
+    mic = Mic()
+    ahead = engine.Ahead(mic, d.transcriber)
+    for i in range(0, len(take), 1600):
+        mic._frames.append(take[i:i + 1600])
+    t0 = time.time()
+    while ahead.samples < len(take) and not ahead.failed and time.time() - t0 < 60:
+        time.sleep(0.05)
+    early = ahead.early
+    ahead.halt()
+    n = len(pasted)
+    d.pending += 2
+    job = {"kind": "dictation", "audio": take, "seconds": len(take) / 16000, "prompt": ""}
+    d.jobs.put({**job, "ahead": ahead})
+    d.jobs.put(job)                              # derselbe Ton auf dem bisherigen Weg
+
+    def compare():
+        check("Vorarbeit beim Sprechen: zwei Sätze vor dem Loslassen erkannt, derselbe Text wie auf dem bisherigen Weg",
+              early >= 2 and pasted[-2] == pasted[-1] and len(pasted[-1]) > 2 * len(pasted[0].strip()))
+        keys_check()
+
+    wait(lambda: len(pasted) == n + 2, compare)
+
+
+def keys_check():
+    """Taste halten und loslassen mit einem Ersatz für das Mikrofon: on_start legt die Vorarbeit an, on_stop gibt sie
+    an die Erkennung weiter, on_cancel hält sie an."""
+    class Mic:
+        _rate, level, warm = 16000, 0.0, False
+
+        def __init__(self):
+            self._frames = []
+
+        def start(self):
+            self._frames = []
+
+        def stop(self):
+            out = np.concatenate(self._frames) if self._frames else np.zeros(0, dtype=np.float32)
+            self._frames = []
+            return out
+
+    d.recorder = Mic()
+    d.cfg["sounds"] = False
+    d.on_start("hold")
+    first = d.ahead
+    d.on_cancel()
+    check("Abbrechen: Die Vorarbeit ist angehalten, nichts wird eingefügt",
+          first is not None and first._halt.is_set() and d.ahead is None and not d.recording)
+    d.cfg["ahead"] = False
+    d.on_start("hold")
+    off = d.ahead is None
+    d.on_cancel()
+    d.cfg["ahead"] = True
+    check("Abgeschaltet in den Einstellungen: keine Vorarbeit", off)
+    n = len(pasted)
+    d.on_start("hold")
+    ahead = d.ahead
+    for i in range(0, len(take), 1600):
+        d.recorder._frames.append(take[i:i + 1600])
+    t0 = time.time()
+    while ahead is not None and ahead.samples < len(take) and not ahead.failed and time.time() - t0 < 60:
+        time.sleep(0.05)
+    early = ahead.early if ahead is not None else 0
+    d.on_stop()
+
+    def done():
+        check("Taste halten und loslassen: Vorarbeit läuft mit, derselbe Text wie auf dem bisherigen Weg",
+              early >= 2 and d.ahead is None and not d.recording and pasted[-1] == pasted[-2])
+        finish()
+
+    wait(lambda: len(pasted) == n + 1, done)
 
 
 def after_off(n, then):

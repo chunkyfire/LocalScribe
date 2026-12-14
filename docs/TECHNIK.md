@@ -178,6 +178,14 @@ Gepackt mit PyInstaller zu einem Ordner mit `LocalScribe.exe`; `build.ps1` strei
    grau an. Der gültige Text entsteht weiter aus der ganzen Äußerung; das Endergebnis ist mit und ohne Vorschau
    dasselbe. Die Vorschau entfällt von selbst, wenn der Rechner mit dem Ton nicht nachkommt, und ist mit
    `"live_preview": false` abschaltbar.
+   Beim Diktat per Taste läuft seit 2.4.0 eine **Vorarbeit** (`engine.Ahead`): Ein eigener Faden holt die Blöcke des
+   Mikrofons schon während der Aufnahme, teilt sie mit derselben Pausenerkennung und erkennt jede fertige Äußerung
+   sofort. Nach dem Loslassen fehlt nur noch die letzte; die Wartezeit wächst nicht mehr mit der Länge des Diktats.
+   Die Pausenerkennung arbeitet unabhängig von der Blockgröße, die Stücke und damit der Text sind dieselben wie
+   ohne Vorarbeit (gemessen an fünf Diktaten von 32 bis 91 Sekunden: Texte gleich, Wartezeit 0,06 bis 0,29 statt
+   1,2 bis 3,4 Sekunden auf einem i7-13700KF). `finish()` vergleicht das Gehörte mit dem fertigen Ton; passt es
+   nicht, scheitert ein Stück oder liefert das Mikrofon kein 16 kHz, wird wie bisher der ganze Ton nach dem
+   Loslassen erkannt. Abschaltbar mit `"ahead": false`.
 3. **Sprachmodell**: primeline-Parakeet (NVIDIA Parakeet TDT 0.6B, auf Deutsch nachtrainiert, CC BY 4.0) als ONNX.
    Der Encoder ist auf 8 Bit gekürzt (je Kanal, 840 MB), Decoder und Joint 69 MB.
 4. **Dekodieren** (`beam.py`): Acht Lesarten laufen nebeneinander. Eine Lesart, deren entstehendes Wort der Anfang
@@ -291,9 +299,10 @@ Schreibteil des Modells (69 MB) in Stufen (5, 10, 20, 40 Minuten Vorlesen), `sti
 über den Weg der App an den Prüfsätzen und, wenn gewünscht, an freien Diktaten. Nichts wird hochgeladen. Probelauf
 mit einer künstlichen Stimme: `ERGEBNIS.md`.
 
-**Profil sichern (seit 1.6.0).** „Profil sichern …“ unter Einstellungen schreibt eine Datei `.lsprofil`: ein
+**Alle Einstellungen sichern (seit 1.6.0, bis 2.3.2 „Profil sichern“).** „Alle Einstellungen sichern …“ unter
+Einstellungen, Profile, schreibt eine Datei `.lsprofil`: ein
 ZIP-Archiv mit `einstellungen.json` (wie die bisherige Sicherung, ohne Schlüssel und ohne Verlauf) und dem Ordner
-`training\`. „Profil zurückholen …“ liest `.lsprofil` oder eine frühere `.json`; Stimmaufnahmen werden ergänzt,
+`training\`. „Sicherung zurückholen …“ liest `.lsprofil` oder eine frühere `.json`; Stimmaufnahmen werden ergänzt,
 vorhandene nicht überschrieben (`config.export`, `config.restore`). Diktate, Fälle und der Schlüssel für ein
 Sprachmodell-Konto sind nicht enthalten.
 
@@ -301,16 +310,30 @@ Sprachmodell-Konto sind nicht enthalten.
 Rechner starten. Ein Profil ist ein Ordner `profile\<Name>` neben `LocalScribe.exe` mit `profil.json` (die
 persönlichen Einstellungen, `config.PERSONAL`: Wörterbuch, Wortschatz, gelernte Wörter, Berichtigungen,
 Textbausteine, Befehle, Prompts, Tasten, Satzzeichen-Schalter, Fachrichtung, Fortschritt und Messungen des
-Stimmtrainings) und `training\` (Stimmaufnahmen). Angeboten wird das, wenn es den Ordner `profile` gibt oder das
-Programm auf einem Netzlaufwerk liegt, in das sich schreiben lässt (`config.profiles_on`); das erste Profil legt
-den Ordner an. Welches Profil gilt, steht je Windows-Konto in `config.json` (`profile_name`); dort bleiben auch
-die Einstellungen des Geräts (Mikrofon, Modellordner, Server, Verlauf) und unverändert die persönlichen Daten von
-„Dieser Rechner“. Geschrieben wird mit Zusammenführen (`config._merge`): Die App merkt sich den Stand beim letzten
+Stimmtrainings) und `training\` (Stimmaufnahmen). Seit 2.4.0 sind Profile immer da (`config.profiles_on` gilt,
+sobald es einen Programmordner gibt); das Einschalten entfällt. Das erste Profil ist das Profil dieses Rechners:
+Es liegt wie bisher in `config.json` im Windows-Konto, heißt wie das Konto (`config.local_name`) und lässt sich
+umbenennen (`profile_label`). Weitere Profile brauchen Schreibrecht im Programmordner; das erste legt den Ordner
+`profile` an. Welches Profil gilt, steht je Windows-Konto in `config.json` (`profile_name`); dort bleiben auch
+die Einstellungen des Geräts (Mikrofon, Modellordner, Server, Verlauf). Geschrieben wird mit Zusammenführen (`config._merge`): Die App merkt sich den Stand beim letzten
 Lesen; was nur eine Seite geändert hat, gilt, bei Wörterbuch und Listen Eintrag für Eintrag, im echten Konflikt
 gewinnt der schreibende Rechner. Ist der Programmordner nicht erreichbar, gilt die Kopie unter
 `profil-kopie\<Name>.json` im Datenordner des Rechners, Aufnahmen sammeln sich daneben und wandern beim nächsten
 Kontakt ins Profil. Es gibt kein Passwort und keine Rollen: Zugriffsschutz ist die Windows-Anmeldung und das
 Recht auf den Programmordner. Verlauf, Fälle, Protokoll und Schlüssel liegen nie im Profil.
+
+**Profil exportieren und importieren (seit 2.4.0).** „Exportieren“ schreibt ein Profil als `.lsprofil` mit
+`profil.json` (nur `config.PERSONAL`) und `training\` (`config.profile_export`); vom Gerät steht nichts darin.
+„Profil importieren …“ liest die Datei (`profile_peek`) und bietet drei Wege: als neues Profil anlegen
+(`profile_import_new`), nur Neues in das gewählte Profil einfügen (`profile_merge`; importierte Prompts kommen ohne
+Taste und nicht angepinnt an) oder das gewählte ersetzen (`profile_replace`). Vor dem Einfügen, dem Ersetzen und
+dem Löschen eines Profils (`profile_delete`) legt die App eine Sicherung im Ordner `sicherung` ab; scheitert sie,
+wird nicht gelöscht.
+
+**Einstellungen in fünf Reitern (seit 2.4.0).** Diktat (`SettingsPage`), Profile (`ProfilePage`), KI (`LlmPage`),
+Prompts (`PromptPage`) und App (`AppPage`). Schalter, Tasten und Auswahlfelder schreiben sofort
+(`apply_cfg`). Seiten mit Textfeldern zeigen eine Leiste „Ungespeicherte Änderungen“ (`Page.unsaved`), der Reiter
+trägt so lange einen Punkt (`Tabs.mark`); nur das Sprachmodell wechselt erst mit „Übernehmen“.
 
 ## 7. Daten auf dem Rechner
 
@@ -397,20 +420,21 @@ zufälligen Schlüssel aus dem QR-Code. Ab Werk aus.
 | `learn_terms`, `learned` | Wortschatz aus Diktaten mitlernen; die gelernten Wörter | an, leer |
 | `vocabulary`, `dictionary` | eigene Begriffe (im Wörterbuch als „(am Klang)“); Wörterbuch „falsch → richtig“ | leer |
 | `base_dictionary` | mitgeliefertes medizinisches Wörterbuch und Lexikon anwenden | an |
-| `speakers` | Sprecher trennen bei Aufnahme und Datei; bei nur einer Stimme bleibt der Text unverändert. Einstellbar unter Einstellungen, Allgemein | an (mit 2.1.1 einmal überall wieder eingeschaltet) |
+| `speakers` | Sprecher trennen bei Aufnahme und Datei; bei nur einer Stimme bleibt der Text unverändert. Einstellbar unter Einstellungen, Diktat | an (mit 2.1.1 einmal überall wieder eingeschaltet) |
 | `handover_frame` | zuletzt gewählter Bereich der Übergabe: `zna`, `station` oder `its` | `zna` |
 | `handover_ack` | der einmalige Hinweis „Experimentell, kein Medizinprodukt“ vor der ersten Übergabe ist bestätigt (`hub.VisitPage._ack`) | aus |
-| `menu_hidden` | abgewählt in den Einstellungen, Reiter Prompts: die Menüpunkte `Verlauf` und `Wortschatz` und die Auswahl `Übergabe` auf der Seite Aufnahme | leer |
+| `menu_hidden` | abgewählt in den Einstellungen, Reiter App: die Menüpunkte `Verlauf` und `Wortschatz` und die Auswahl `Übergabe` auf der Seite Aufnahme | leer |
 | `spoken_punctuation` | „Punkt“, „Komma“, „neue Zeile“ als Zeichen schreiben | aus |
-| `mute_others` | andere Töne am PC stumm schalten, solange aufgenommen wird (Abschnitt 5). Einstellbar unter Einstellungen, Allgemein | aus |
-| `learn_edits` | aus Verbesserungen im eingefügten Text lernen; liest dafür nach einem Diktat das Feld mit dem Cursor (Abschnitt 6). Einstellbar unter Einstellungen, Allgemein | an |
+| `mute_others` | andere Töne am PC stumm schalten, solange aufgenommen wird (Abschnitt 5). Einstellbar unter Einstellungen, Diktat | aus |
+| `ahead` | Diktat per Taste: fertige Äußerungen schon beim Sprechen erkennen (Abschnitt 5; kein Schalter im Fenster) | an |
+| `learn_edits` | aus Verbesserungen im eingefügten Text lernen; liest dafür nach einem Diktat das Feld mit dem Cursor (Abschnitt 6). Einstellbar unter Einstellungen, Diktat, und im Wörterbuch | an |
 | `llm`, `llm_fix` | Sprachmodell-Server und Fachkorrektur. Die Fachkorrektur nimmt bei OpenRouter und Noirdoc das schnelle Modell aus `llm.QUICK`, sonst das gewählte. Sie fragt nur an, wenn der Text ein unbekanntes Wort, eine eigene Berichtigung oder Fachsprache enthält (`korrektor.clinical`): Alltagstext wie eine Mail geht nicht hinaus und wartet nicht. Beim Start lädt `korrektor.warm` im Hintergrund Lexikon und Namenserkennung, damit das erste Diktat nicht darauf wartet. Den API-Schlüssel liest `llm.get_key` je Programmlauf einmal aus dem Schlüsselspeicher | aus |
 | `llm_profiles`, `llm_models` | gespeicherte Anbieter (Name, Adresse, Modell; der Schlüssel liegt im Windows-Schlüsselspeicher) und eigene Modellnamen je Server. Die kurze Liste je Anbieter steht in `llm.PICKS`, das erste ist die Vorgabe | leer |
 | `prompts` | Prompts an das Sprachmodell: Name, Anweisung, Taste, `record` (Knopf auf der Seite Aufnahme), `list` (in der Auswahlliste „Meine Prompts“; ohne Angabe alles, was kein Knopf ist) und `pin` (eigener Menüpunkt links; nach dem Stopp läuft der Prompt von selbst). Das Zeichen neben „Eigener Prompt“ formuliert eine kurze Eingabe mit `config.SPARK` und dem schnellen Modell des Anbieters aus; das Sprachmodell sieht dazu Eingabe und Anfang des Transkripts nach dem Schutz. Mitgeliefert: Glätten, E-Mail, Stichpunkte, Arztbrief, Zusammenfassung, Meeting-Protokoll, Visite (SOAP), Pflegebericht. Visite, Arztbrief und Pflegebericht sind für die Akte eines Krankenhauses geschrieben (`config.SOAP`, `LETTER`, `NURSING`): immer ein Eintrag, nur Gesagtes, genannte Verneinungen bleiben; am Ende nennen sie in Zeilen, die mit `config.NOTES` beginnen („Nicht diktiert:“, „Zusätzlich dokumentieren:“), was im Diktat gefehlt hat. `llm.split` trennt diese Hinweise ab: Die Seite Aufnahme zeigt sie unter dem Ergebnis, kopiert und eingefügt wird nur der Eintrag. Beim Wechsel auf 2.1.0 ersetzt `config._prompts_v9` die Texte ab Werk, die nie geändert wurden (Prüfsummen in `OLD_V9`); eigene Texte bleiben. Im Reiter Prompts formuliert das Zeichen neben der Anweisung Stichworte aus oder verbessert einen Prompt (`config.POLISH`, eingestelltes Modell; hinaus gehen Name und Anweisung nach dem Schutz). Beim Wechsel auf 1.7.1 kommen die zwei neuen einmal dazu; die Zeile der Aufnahme wird nur umgestellt, wenn sie noch der Vorgabe entsprach (`config._prompts_v8`) | Aufnahme zeigt Visite, Meeting-Protokoll, Arztbrief, Pflegebericht |
 | `visite_prompt` | eigene Anweisung für den Rahmen Notaufnahme; leer = die mitgelieferte. Normalstation und Intensivstation haben feste Prompts (`visite.STATION`, `visite.ITS`) | leer |
 | `visite_model`, `visite_jev`, `visite_rules` | Modell für Arztbrief, Visiteneintrag und Übergabe (leer: bei OpenRouter `google/gemini-3.8-flash@low`, sonst das LLM-Modell; der Zusatz `@low` geht bei OpenRouter als `reasoning.effort` hinaus, bei jedem anderen Server als `reasoning_effort`, und einmal ohne, wenn der Server die Angabe ablehnt: `llm.model_of`, `llm._ask`), Jev-Modell (leer: `~typesafe/jev-latest`), Hausregeln für Jev | leer |
 | `update_check` | einmal am Tag von selbst bei GitHub nach einer neueren Fassung fragen | aus |
-| `profile_name` | gewähltes Profil am Programmordner; leer = die Daten dieses Rechners | leer |
+| `profile_name`, `profile_label` | gewähltes Profil am Programmordner (leer = das Profil dieses Rechners) und der eigene Name dieses Profils (leer = Name des Windows-Kontos) | leer |
 | `training_keep` | vorgelesene Übungs- und Prüfsätze als Ton aufheben (kein Schalter im Fenster; für eine zentrale Vorgabe) | an (seit 1.6.0) |
 | `field`, `training_scores` | Fachrichtung im Stimmtraining; Messungen mit Prüfsätzen (Zeitpunkt, Wortfehler, Trainingsminuten) | leer |
 | `phone` | Handy als Mikrofon | aus |
