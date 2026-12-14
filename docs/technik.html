@@ -989,8 +989,14 @@ andere Daten, Orte, Nummern und Kontaktangaben durch Platzhalter und
 setzt sie in der Antwort wieder ein. Zwei Stufen: Regeln (Daten,
 Nummern, Kontaktdaten, Anschriften, Namen hinter Anrede oder Titel) und
 ein Erkennungsmodell für Namen, Orte und Einrichtungen (GLiNER multi PII
-als ONNX, 293 MB, CPU; im Komplettpaket, sonst per Knopf geladen).
-<strong>Fehlt das Erkennungsmodell, wird nichts gesendet</strong>
+als ONNX, 293 MB, CPU; im Komplettpaket, sonst per Knopf geladen). Funde
+des Modells, die niemanden erkennbar machen, verwirft
+<code>schutz._plain</code> (seit 2.4.1): Pronomen („ich“, „mich“),
+„E-Mail“ ohne @, eine Telefonnummer ohne Ziffer und ein einzelnes
+Gattungswort als Ort oder Einrichtung („Team“, „Stationszimmer“,
+„Personalabteilung“, „Radiologie“). Vorher schrieb das Sprachmodell nach
+einem ersetzten „ich“ etwa „Ich schlägt vor“. <strong>Fehlt das
+Erkennungsmodell, wird nichts gesendet</strong>
 (<code>schutz.blocked</code>): Nachbearbeitung und „Visite &amp;
 Übergabe“ melden das, die Fachkorrektur lässt den Text unverändert. Der
 Schutz gilt für alle drei Wege und lässt sich je Anbieter abschalten;
@@ -999,12 +1005,15 @@ nicht.</p>
 <p>Gemessen (<code>werkzeug/messen/schutz.py</code>, 17 erfundene
 klinische Sätze mit 34 persönlichen Angaben): Regeln allein ersetzen 20,
 beide Stufen zusammen alle 34; Fachbegriffe wie Parkinson und Messwerte
-bleiben stehen. Das ist eine kleine Stichprobe. Was die Erkennung
-übersieht oder die Spracherkennung falsch schreibt, geht lesbar hinaus,
-und auch der ersetzte Text bleibt klinischer Text über eine Person
-(pseudonymisiert, nicht anonym). Das senkt das Risiko, ersetzt aber
-keine Vereinbarung zur Auftragsverarbeitung; ob klinischer Text an einen
-solchen Server gehen darf, entscheidet der Betreiber.</p>
+bleiben stehen. Sechs Alltagssätze ohne persönliche Angaben (Pronomen,
+Abteilungen, „E-Mail“) prüfen das Gegenteil: vor 2.4.1 ersetzte das
+Modell darin 10 Wörter fälschlich, seitdem keines. Das ist eine kleine
+Stichprobe. Was die Erkennung übersieht oder die Spracherkennung falsch
+schreibt, geht lesbar hinaus, und auch der ersetzte Text bleibt
+klinischer Text über eine Person (pseudonymisiert, nicht anonym). Das
+senkt das Risiko, ersetzt aber keine Vereinbarung zur
+Auftragsverarbeitung; ob klinischer Text an einen solchen Server gehen
+darf, entscheidet der Betreiber.</p>
 <p><strong>Sprachmodell im eigenen Haus:</strong> Die Schnittstelle ist
 OpenAI-kompatibel. Damit lässt sich jedes lokal betriebene Sprachmodell
 anschließen: auf dem eigenen Rechner oder auf einem Rechner mit
@@ -1084,9 +1093,10 @@ ersten Übergabe ist bestätigt (<code>hub.VisitPage._ack</code>)</td>
 </tr>
 <tr class="even">
 <td><code>menu_hidden</code></td>
-<td>abgewählt in den Einstellungen, Reiter App: die Menüpunkte
-<code>Verlauf</code> und <code>Wortschatz</code> und die Auswahl
-<code>Übergabe</code> auf der Seite Aufnahme</td>
+<td>enthält <code>Übergabe</code>, wenn die Auswahl Übergabe auf der
+Seite Aufnahme abgewählt ist (Einstellungen, Reiter Prompts). Abgewählte
+Menüpunkte aus Fassungen bis 2.4.0 zählen nicht mehr: Die Leiste zeigt
+seit 2.4.1 immer alle Seiten</td>
 <td>leer</td>
 </tr>
 <tr class="odd">
@@ -1143,10 +1153,20 @@ ist) und <code>pin</code> (eigener Menüpunkt links; nach dem Stopp läuft
 der Prompt von selbst). Das Zeichen neben „Eigener Prompt“ formuliert
 eine kurze Eingabe mit <code>config.SPARK</code> und dem schnellen
 Modell des Anbieters aus; das Sprachmodell sieht dazu Eingabe und Anfang
-des Transkripts nach dem Schutz. Mitgeliefert: Glätten, E-Mail,
-Stichpunkte, Arztbrief, Zusammenfassung, Meeting-Protokoll, Visite
-(SOAP), Pflegebericht. Visite, Arztbrief und Pflegebericht sind für die
-Akte eines Krankenhauses geschrieben (<code>config.SOAP</code>,
+des Transkripts nach dem Schutz. Mitgeliefert seit 2.4.1: Glätten,
+E-Mail, Protokoll, Arztbrief, Visite (SOAP), Pflegebericht (bis 2.4.0
+acht; Stichpunkte und Zusammenfassung gehen im Protokoll auf). Glätten,
+E-Mail und Protokoll (<code>config.SMOOTH</code>, <code>EMAIL</code>,
+<code>PROTOCOL</code>) sind am 14.12.2026 an neun erfundenen Diktaten
+gegen die alten Texte geprüft. Beim Wechsel auf 2.4.1 (Version 11 der
+Einstellungen) fasst <code>config._prompts_v11</code> nur Prompts an,
+die ab Werk unverändert sind: Glätten und E-Mail bekommen den neuen
+Text, Meeting-Protokoll wird zum Protokoll, Stichpunkte und
+Zusammenfassung fallen weg; mit Taste, angepinnt, als Knopf gewählt oder
+als <code>auto_prompt</code> eingestellt bleibt ein Prompt, auch in
+Profilen und Sicherungen (<code>PROMPTS_V10</code> hält die alten Texte
+für die früheren Umstellungen). Visite, Arztbrief und Pflegebericht sind
+für die Akte eines Krankenhauses geschrieben (<code>config.SOAP</code>,
 <code>LETTER</code>, <code>NURSING</code>): immer ein Eintrag, nur
 Gesagtes, genannte Verneinungen bleiben; am Ende nennen sie in Zeilen,
 die mit <code>config.NOTES</code> beginnen („Nicht diktiert:“,

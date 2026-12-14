@@ -94,7 +94,7 @@ beendet sie nicht; sie bleibt im Infobereich (Rechtsklick → Beenden).
   Briefen und Befunden, nur einzelne Lexikonwörter, keine Sätze, keine Namen. An echten Arztdiktaten mit passendem
   Wortschatz: 16,6 → 11,1 % Wortfehler.
 - **Aufnahme mit Prompts** – aufnehmen oder eine Datei laden; das Transkript wird gespeichert. Darunter ein Klick auf
-  Visite (Eintrag nach dem SOAP-Schema), Meeting-Protokoll, Arztbrief oder Pflegebericht (Beobachtung, Maßnahme,
+  Visite (Eintrag nach dem SOAP-Schema), Protokoll, Arztbrief oder Pflegebericht (Beobachtung, Maßnahme,
   Wirkung, Weitergabe; sachlich, ohne Wertung). Alle übernehmen nur, was gesagt wurde, mit Uhrzeiten, Beteiligten
   und genannten Normalbefunden; was dem Eintrag für die Akte fehlt, steht als Hinweis „Nicht diktiert“ darunter und
   wird nicht mitkopiert. Weitere Prompts stehen in der
@@ -171,7 +171,8 @@ Einstellungen in den Programmordner (Ordner `daten`). Die Sprachmodelle können 
   293 MB, im Komplettpaket, sonst beim ersten Bedarf von selbst geladen, läuft auf der CPU) findet Namen, Orte und Einrichtungen
   auch ohne solche Hinweise. **Fehlt die Namenserkennung, sendet LocalScribe nichts an einen fremden Server.**
   Gemessen an 17 erfundenen klinischen Sätzen mit 34 persönlichen Angaben (`werkzeug/messen/schutz.py`): Regeln
-  allein ersetzen 20, mit Namenserkennung alle 34. Das ist eine kleine Stichprobe, kein Nachweis.
+  allein ersetzen 20, mit Namenserkennung alle 34. Wörter wie „ich“, „Team“ oder „Personalabteilung“ bleiben stehen
+  (seit 2.4.1). Das ist eine kleine Stichprobe, kein Nachweis.
   Fachbegriffe wie Parkinson oder Crohn bleiben stehen. Kein Verfahren findet alles: Das ist eine Schutzschicht,
   kein Nachweis der Anonymität. Der Schutz ist für fremde Server ab Werk an und lässt sich je Anbieter abschalten.
 - **Stimmabdrücke.** „Sprecher trennen“ berechnet Stimmabdrücke der Sprecher. Sie leben nur im

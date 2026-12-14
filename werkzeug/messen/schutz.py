@@ -3,7 +3,7 @@ zählen, welche Angaben in der geschützten Fassung noch lesbar sind. Einmal nur
 
     python werkzeug/messen/schutz.py
 """
-import pathlib, sys, types
+import pathlib, re, sys, types
 root = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root)); sys.modules.setdefault("sounddevice", types.ModuleType("sounddevice"))
 from diktat import schutz
@@ -26,6 +26,15 @@ CASES = [   # (Text, [Angaben, die nicht lesbar bleiben dürfen])
  ("Bei Morbus Parkinson und Morbus Crohn keine Änderung, Hodgkin-Lymphom in Remission.", []),
  ("Patient 67 Jahre, Kreatinin 1,4 mg/dl, Blutdruck 140/90, Troponin 52.", []),
 ]
+# Alltagstexte: Das darf lesbar bleiben (erkennt niemanden); Namen darin werden trotzdem ersetzt
+PLAIN = [
+ ("E-Mail an das Team: Ab Montag gilt die neue Regel, Details hängen im Stationszimmer aus, Fragen bitte an mich.", ["E-Mail", "Team", "Stationszimmer", "mich"], []),
+ ("Mail an die Personalabteilung, ich brauche eine Freistellung für den Kurs.", ["Personalabteilung", "ich"], []),
+ ("Also wir haben drei Wünsche. Ich schlag vor, dass wir das wie letztes Jahr machen.", ["Ich", "wir"], []),
+ ("Telefonat mit Herrn Schulte vom Medizincontrolling, er klärt das mit der Pflegedirektion.", ["Medizincontrolling", "Pflegedirektion", "er"], ["Schulte"]),
+ ("Schreib dem Thomas, dass ich am Donnerstag Dienst habe.", ["ich"], ["Thomas"]),
+ ("Mail an Frau Doktor Krüger aus der Radiologie wegen des CT.", ["Radiologie"], ["Krüger"]),
+]
 keep = ["Parkinson", "Crohn", "Hodgkin", "Kreatinin", "1,4", "140/90", "67 Jahre", "Thoraxschmerzen", "Marcumar"]
 for label, model in (("nur Regeln", False), ("mit Erkennungsmodell", True)):
     if model and not schutz.ready():
@@ -37,5 +46,12 @@ for label, model in (("nur Regeln", False), ("mit Erkennungsmodell", True)):
         total += len(secrets); leaked += len(bad); rows.append((hidden, bad))
         lost += [k for k in keep if k in text and k not in hidden]
     print(f"\n== {label}: {total - leaked} von {total} Angaben ersetzt, {leaked} lesbar geblieben; medizinische Angaben fälschlich ersetzt: {lost}")
+    over = []
+    for text, plain, secret in PLAIN:
+        hidden = schutz.Mask(model=model).hide(text)
+        over += [w for w in plain if not re.search(rf"(?<!\w){re.escape(w)}(?!\w)", hidden)]
+        total += len(secret); leaked += sum(1 for s in secret if s in hidden)
+        rows.append((hidden, [s for s in secret if s in hidden]))
+    print(f"   Alltagswörter fälschlich ersetzt: {over}")
     for hidden, bad in rows:
         print(("  LESBAR " + str(bad) if bad else "  ok    "), "|", hidden)

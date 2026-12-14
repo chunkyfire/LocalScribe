@@ -80,7 +80,8 @@ OLD_V4 = {"Zusammenfassung": "Fasse den Text in fünf bis acht Sätzen zusammen,
                                "Aufgaben (wer, was, bis wann). Übernimm nur, was gesagt wurde; was nicht genannt wurde, "
                                "weglassen."}
 OLD_ROW = ("Glätten", "Zusammenfassung", "Meeting-Protokoll")         # bis 1.7.0 ab Werk auf der Seite Aufnahme
-ON_RECORD = ("Visite", "Meeting-Protokoll", "Arztbrief", "Pflegebericht")   # ab Werk als Knöpfe auf der Seite Aufnahme, in dieser Reihenfolge
+ON_RECORD = ("Visite", "Protokoll", "Arztbrief", "Pflegebericht")   # ab Werk als Knöpfe auf der Seite Aufnahme, in dieser Reihenfolge
+ON_RECORD_V10 = ("Visite", "Meeting-Protokoll", "Arztbrief", "Pflegebericht")   # bis 2.4.0
 UNCLEAR = ("Wörter, die nach einem Hörfehler aussehen (Arzneimittel, Zahlen, Einheiten), nicht stillschweigend berichtigen: "
            "das Gehörte stehen lassen und so kennzeichnen: [unklar: …].")
 AS_SAID = ("Übernimm nur, was gesagt wurde, und erfinde nichts: keine Einheit, keine Dosis, keine Häufigkeit und kein Datum "
@@ -170,8 +171,14 @@ LETTER = ("Schreibe aus dem Text den Entwurf eines Arztbriefs eines Krankenhause
           "Angabe steht nur einmal, im passenden Abschnitt. " + UNCLEAR + "\n"
           + MISSING + "Diagnose, Anamnese, Befund, Verlauf oder Therapie, weiteres Vorgehen, bei Entlassung nach Hause "
           "die Aufklärung über Warnzeichen und Wiedervorstellung.")
-SMOOTH = ("Entferne Füllwörter, Versprecher und Wiederholungen. Korrigiere Grammatik und Zeichensetzung. Ändere weder "
-          "Inhalt noch Tonfall und füge nichts hinzu; Zahlen, Einheiten, Arzneimittel und Namen bleiben unverändert.")
+SMOOTH_V10 = ("Entferne Füllwörter, Versprecher und Wiederholungen. Korrigiere Grammatik und Zeichensetzung. Ändere weder "
+              "Inhalt noch Tonfall und füge nichts hinzu; Zahlen, Einheiten, Arzneimittel und Namen bleiben unverändert.")
+EMAIL_V10 = "Formuliere daraus eine kurze, freundliche E-Mail mit Anrede und Gruß. Erfinde keine Inhalte."
+# 2.4.1: sechs Prompts statt acht (Stichpunkte und Zusammenfassung gehen im Protokoll auf); Glätten, E-Mail und Protokoll
+# neu geschrieben und am 14.12.2026 an erfundenen Diktaten gegen die alten Texte geprüft (tests/_cem/prompt_probe.py).
+SMOOTH = ('Entferne Füllwörter, Versprecher und Wiederholungen. Korrigiert sich die sprechende Person selbst („nein, ich meine …“, „nicht Dienstag, Mittwoch“), steht nur das Gemeinte da. Korrigiere Grammatik und Zeichensetzung, aber formuliere nicht um: Was stichwortartig gesagt wurde, bleibt stichwortartig. Ändere weder Inhalt noch Tonfall und füge nichts hinzu; Zahlen, Einheiten, Arzneimittel und Namen bleiben unverändert. Gib nur den Text aus.')
+EMAIL = ('Schreibe aus dem Diktat eine E-Mail, die so abgeschickt werden kann. Erste Zeile: „Betreff: “ und ein kurzer Betreff, der sagt, worum es geht. Dann Anrede, Text und Gruß.\nAnrede: Sprich die Person oder Gruppe an, an die das Diktat die E-Mail richtet. Nur ein Vorname oder ein Team: per Du („Hallo Thomas,“, „Liebes Team,“). Ein Nachname, mit oder ohne Titel: per Sie, mit Namen und abgekürztem Titel („Sehr geehrte Frau Dr. Krüger,“). Nur eine Abteilung oder niemand genannt: „Sehr geehrte Damen und Herren,“.\nText: Das Anliegen steht im ersten Satz, als Bitte oder Frage, die man beantworten kann, mit der Frist, wenn eine genannt ist. So kurz wie möglich, ohne Floskeln wie „Ich hoffe, es geht Ihnen gut“. Übernimm nur, was gesagt wurde: keine Termine, Zusagen, Gründe oder Namen erfinden. Fehlt eine Angabe, ohne die die E-Mail nicht verständlich ist, steht an ihrer Stelle [bitte ergänzen: …].\nGruß: „Viele Grüße“ bei Du, „Mit freundlichen Grüßen“ bei Sie. Darunter der Name nur, wenn das Diktat ihn nennt. Gib nur die E-Mail aus.')
+PROTOCOL = ('Schreibe aus dem Text ein Protokoll für die Ablage. Übernimm nur, was gesagt wurde, und erfinde nichts; Zahlen, Termine, Fristen und Namen genau wie genannt. Was nicht genannt wurde, fällt weg, ohne Platzhalter. Kein Wortprotokoll: Begrüßung, Wiederholungen und Abschweifungen weglassen. Gliederung, Abschnitte ohne Inhalt weglassen:\nAnlass: worum es ging, mit Datum und Uhrzeit, wenn genannt.\nTeilnehmende: Namen und Funktion, wie genannt („Herr Schulte (Medizincontrolling)“, nicht „Herrn Schulte“). Stehen im Text „Sprecher 1“, „Sprecher 2“, nimm den Namen, wenn er sich aus dem Gespräch eindeutig ergibt, sonst „Sprecher 1“. Diktiert jemand über ein Gespräch, fehlt die diktierende Person in der Liste, wenn ihr Name nicht genannt ist.\nDann je besprochenem Thema eine Überschrift mit Doppelpunkt und darunter in zwei bis vier ganzen Sätzen, was festgestellt und besprochen wurde; abweichende Positionen mit Person.\nEntscheidungen: was beschlossen wurde, mit Vorbehalt, wenn einer genannt ist.\nAufgaben: je Aufgabe „Wer: was, bis wann“. Fehlt die Person oder die Frist, steht dort [offen].\nOffen: was vertagt oder ungeklärt blieb.\nJede Überschrift mit Doppelpunkt in einer eigenen Zeile; Entscheidungen, Aufgaben und Offenes als Liste mit Spiegelstrich; jede Angabe nur einmal. Wörter, die nach einem Hörfehler aussehen (Namen, Zahlen, Fachbegriffe), nicht stillschweigend berichtigen: das Gehörte stehen lassen und so kennzeichnen: [unklar: …]. Gib nur das Protokoll aus.')
 POINTS = ("Fasse den Inhalt in knappen Stichpunkten zusammen, ein Gedanke pro Zeile. Erfinde nichts; Zahlen, "
           "Arzneimittel und Namen bleiben unverändert.")
 
@@ -230,7 +237,8 @@ DEFAULTS = {
     "live_preview": True,         # Aufnahme: laufende Äußerung schon beim Sprechen vorläufig anzeigen
     "model_dir": "",              # eigener Ordner mit Sprachmodellen (z. B. ein gemeinsames Netzlaufwerk); leer = keiner
     "handover_frame": "zna",      # Übergabe: zuletzt gewählter Bereich (zna, station, its); steht beim nächsten Mal bereit
-    "menu_hidden": [],            # abgewählt: die Menüpunkte "Verlauf" und "Wortschatz", die Auswahl "Übergabe" auf der Seite Aufnahme
+    "menu_hidden": [],            # enthält "Übergabe": die Auswahl Übergabe auf der Seite Aufnahme ist abgewählt (bis 2.4.0
+                                  # standen hier auch abgewählte Menüpunkte; die Leiste zeigt seit 2.4.1 immer alle)
     "handover_ack": False,        # der einmalige Hinweis vor der ersten Übergabe (experimentell, kein Medizinprodukt) ist gelesen
     "visite_prompt": "",          # Visite & Übergabe: eigene Anweisung an das Sprachmodell; leer = die mitgelieferte
     "visite_model": "",           # Modell für den Arztbrief; leer = visite.WRITER bei OpenRouter, sonst das LLM-Modell
@@ -239,7 +247,7 @@ DEFAULTS = {
     "visite_rules": "",           # Hausregeln (Schockraum, Labor, Zuständigkeiten), die Jev mitbekommt; leer = keine
     "training_done": [],          # Stimmtraining: schon gelesene Sätze
     "phone": {"enabled": False, "port": 8765, "token": ""},   # Handy als Mikrofon (Webseite im eigenen Netz)
-    "config_version": 10,
+    "config_version": 11,
     "quantization": "int8",
     "provider": "CPUExecutionProvider",
     "threads": 0,
@@ -281,28 +289,21 @@ DEFAULTS = {
     "llm_models": {},             # eigene Modellnamen je Server (über „+“ in den Einstellungen): {"api.noirdoc.de": [...]}
     # Jeder Prompt kann eine eigene Halte-Taste bekommen: halten, sprechen, loslassen.
     "prompts": [
-        {"name": "Glätten", "hotkey": ["f8"],
-         "text": SMOOTH},
-        {"name": "E-Mail", "hotkey": [],
-         "text": "Formuliere daraus eine kurze, freundliche E-Mail mit Anrede und Gruß. "
-                 "Erfinde keine Inhalte."},
-        {"name": "Stichpunkte", "hotkey": [],
-         "text": POINTS},
-    ] + [dict(p) for p in (
-        {"name": "Arztbrief", "hotkey": [],
-         "text": LETTER},
-        {"name": "Zusammenfassung", "hotkey": [],
-         "text": SUMMARY},
-        {"name": "Meeting-Protokoll", "hotkey": [],
-         "text": MEETING},
-        {"name": "Visite", "hotkey": [],
-         "text": SOAP},
-        {"name": "Pflegebericht", "hotkey": [],
-         "text": NURSING},
-    )],
+        {"name": "Glätten", "hotkey": ["f8"], "text": SMOOTH},
+        {"name": "E-Mail", "hotkey": [], "text": EMAIL},
+        {"name": "Protokoll", "hotkey": [], "text": PROTOCOL},
+        {"name": "Arztbrief", "hotkey": [], "text": LETTER},
+        {"name": "Visite", "hotkey": [], "text": SOAP},
+        {"name": "Pflegebericht", "hotkey": [], "text": NURSING},
+    ],
 }
 for _p in DEFAULTS["prompts"]:
     _p["record"] = _p["name"] in ON_RECORD
+# Die acht Prompts bis 2.4.0: Grundlage der Umstellungen älterer Fassungen (bis Version 10 der Einstellungen)
+PROMPTS_V10 = [{"name": n, "hotkey": ["f8"] if n == "Glätten" else [], "text": t, "record": n in ON_RECORD_V10}
+               for n, t in (("Glätten", SMOOTH_V10), ("E-Mail", EMAIL_V10), ("Stichpunkte", POINTS), ("Arztbrief", LETTER),
+                            ("Zusammenfassung", SUMMARY), ("Meeting-Protokoll", MEETING), ("Visite", SOAP),
+                            ("Pflegebericht", NURSING))]
 ADDED_V4 = ("Arztbrief", "Zusammenfassung", "Meeting-Protokoll")     # kamen mit 1.3.0 dazu
 ADDED_V8 = ("Visite", "Pflegebericht")                               # kamen mit 1.7.1 dazu
 
@@ -314,10 +315,10 @@ def _prompts_v8(prompts) -> list:
     prompts = [dict(p) for p in prompts or [] if isinstance(p, dict)]
     names = {p.get("name") for p in prompts}
     shown = {p.get("name") for p in prompts if p.get("record", p.get("name") in OLD_ROW)}
-    prompts += [copy.deepcopy(p) for p in DEFAULTS["prompts"] if p["name"] in ADDED_V8 and p["name"] not in names]
+    prompts += [copy.deepcopy(p) for p in PROMPTS_V10 if p["name"] in ADDED_V8 and p["name"] not in names]
     if shown == set(OLD_ROW) & names:
         for p in prompts:
-            p["record"] = p.get("name") in ON_RECORD
+            p["record"] = p.get("name") in ON_RECORD_V10
     return prompts
 
 
@@ -332,7 +333,7 @@ OLD_V9 = {"Glätten": "e7070d6fb02cf9faa894e390568007094a6d6cb8ffb68db2f987ffec5
 
 
 def _prompts_v9(prompts) -> list:
-    new = {p["name"]: p["text"] for p in DEFAULTS["prompts"]}
+    new = {p["name"]: p["text"] for p in PROMPTS_V10}
     prompts = [dict(p) for p in prompts or [] if isinstance(p, dict)]
     for p in prompts:
         old = OLD_V9.get(p.get("name"))
@@ -341,12 +342,36 @@ def _prompts_v9(prompts) -> list:
     return prompts
 
 
-def _prompts_up(prompts, version: int) -> list:
+def _prompts_v11(prompts, auto: str = "") -> list:
+    """2.4.1: sechs Prompts statt acht. Nur was ab Werk unverändert ist, wird angefasst: Glätten und E-Mail bekommen den
+    neuen Text, Meeting-Protokoll wird zum Protokoll, Stichpunkte und Zusammenfassung fallen weg. Wer einen davon
+    geändert, mit einer Taste belegt, angepinnt, als Knopf gewählt oder für jedes Diktat eingestellt hat, behält ihn."""
+    old = {p["name"]: p["text"] for p in PROMPTS_V10}
+    new = {"Glätten": SMOOTH, "E-Mail": EMAIL}
+    prompts = [dict(p) for p in prompts or [] if isinstance(p, dict)]
+    names = {p.get("name") for p in prompts}
+    out = []
+    for p in prompts:
+        name, same = p.get("name"), p.get("text") == old.get(p.get("name"), None)
+        if same and name in new:
+            p["text"] = new[name]
+        elif same and name == "Meeting-Protokoll" and "Protokoll" not in names and name != auto:
+            p.update(name="Protokoll", text=PROTOCOL)
+        elif (same and name in ("Stichpunkte", "Zusammenfassung") and not p.get("hotkey") and not p.get("pin")
+              and not p.get("record") and name != auto):
+            continue
+        out.append(p)
+    return out
+
+
+def _prompts_up(prompts, version: int, auto: str = "") -> list:
     """Gespeicherte Prompts einer älteren Fassung auf den heutigen Stand bringen (config.json, Profil, Sicherung)."""
     if version < 8:
         prompts = _prompts_v8(prompts)
     if version < 9:
         prompts = _prompts_v9(prompts)
+    if version < 11:
+        prompts = _prompts_v11(prompts, auto)
     return prompts
 
 
@@ -406,7 +431,7 @@ def load() -> dict:
                 names = {p.get("name") for p in cfg.get("prompts") or []}
                 cfg["prompts"] = list(cfg.get("prompts") or []) + [
                     {**copy.deepcopy(p), "record": p["name"] in OLD_ROW}
-                    for p in DEFAULTS["prompts"] if p["name"] in ADDED_V4 and p["name"] not in names]
+                    for p in PROMPTS_V10 if p["name"] in ADDED_V4 and p["name"] not in names]
                 cfg["config_version"] = 4
             if int(stored.get("config_version") or 1) < 5:
                 # 1.4.0: Welche Aufträge die Seite Aufnahme zeigt; die beiden Texte von 1.3.0 nachziehen, wenn unverändert.
@@ -438,6 +463,9 @@ def load() -> dict:
                 # abgeschaltet hatte, etwa als das Stimmmodell dort noch fehlte, bekommt es zurück; abschaltbar bleibt es.
                 cfg["speakers"] = True
                 cfg["config_version"] = 10
+            if int(stored.get("config_version") or 1) < 11:
+                cfg["prompts"] = _prompts_v11(cfg.get("prompts"), (cfg.get("llm") or {}).get("auto_prompt") or "")
+                cfg["config_version"] = 11
             cfg.pop("model", None)
             cfg.pop("model_revision", None)
         except Exception:
@@ -672,7 +700,7 @@ def _profile_load(name: str):
     version = int(theirs.get("config_version") or 7)
     theirs = {k: theirs[k] for k in PERSONAL if k in theirs}
     OFFLINE = False
-    if version < 9 and "prompts" in theirs:   # Profil aus einer älteren Fassung: dieselben Schritte wie bei config.json
+    if version < 11 and "prompts" in theirs:  # Profil aus einer älteren Fassung: dieselben Schritte wie bei config.json
         theirs["prompts"] = _prompts_up(theirs["prompts"], version)
         if kept.get("pending") and "prompts" in (kept.get("data") or {}):
             kept["data"]["prompts"] = _prompts_up(kept["data"]["prompts"], version)
@@ -1023,7 +1051,7 @@ def restore(path) -> dict:
     cfg = load()
     if active and ACTIVE == active:
         mine = {k: copy.deepcopy(stored[k]) for k in PERSONAL if k in stored}
-        if int(stored.get("config_version") or 1) < 9 and "prompts" in mine:      # Sicherung aus einer älteren Fassung
+        if int(stored.get("config_version") or 1) < 11 and "prompts" in mine:     # Sicherung aus einer älteren Fassung
             mine["prompts"] = _prompts_up(mine["prompts"], int(stored.get("config_version") or 1))
         cfg.update(mine)
         save(cfg)
@@ -1081,7 +1109,7 @@ def profile_peek(path) -> dict:
         raise ValueError("Das ist keine Profildatei von LocalScribe.")
     version = int(stored.get("config_version") or 1)
     data = {k: copy.deepcopy(stored[k]) for k in PERSONAL if k in stored}
-    if version < 9 and "prompts" in data:                 # Datei aus einer älteren Fassung
+    if version < 11 and "prompts" in data:                # Datei aus einer älteren Fassung
         data["prompts"] = _prompts_up(data["prompts"], version)
     return {"name": str(stored.get("name") or stored.get("profile_name") or "").strip(), "data": data, "voice": voice,
             "full": stored.get("kind") != "profil" and "llm" in stored}

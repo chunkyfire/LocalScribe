@@ -408,6 +408,13 @@ except llm.LlmError as e:
     check("Ohne Namenserkennung: Nachbearbeitung sendet nicht", "nichts gesendet" in str(e))
 check("Ohne Namenserkennung: Fachkorrektur lässt den Text unverändert und sendet nicht",
       korrektor.correct("Herr Meier hat Hahnstau.", {"base_url": "https://openrouter.ai/api/v1", "model": "m"}) == ("Herr Meier hat Hahnstau.", []))
+check("Schutz: Funde des Modells, die niemanden erkennbar machen, bleiben stehen (Pronomen, E-Mail, Team, Abteilung)",
+      all(schutz._plain(s, k) for s, k in (("ich", "person"), ("mich", "person"), ("E-Mail", "email"), ("Team", "organization"),
+                                            ("Stationszimmer", "location"), ("Personalabteilung", "organization"),
+                                            ("Radiologie", "organization"), ("Rückruf", "phone number")))
+      and not any(schutz._plain(s, k) for s, k in (("Thomas", "person"), ("Klinikum Leverkusen", "organization"),
+                                                    ("Opladen", "location"), ("Haus Rheinblick", "organization"),
+                                                    ("a@b.de", "email"), ("0214 131234", "phone number"))))
 schutz.ready = lambda: True          # ab hier wie mit geladenem Modell; die Tests unten rechnen nur mit Regeln (Mask(model=False))
 check("Name aus mehreren Wörtern hinter der Anrede wird ganz ersetzt",
       "Demirci" not in schutz.Mask(model=False).hide("Frau Aylin Demirci kam heute.") and "Lindqvist" not in schutz.Mask(model=False).hide("Hausarzt ist Dr. med. Petra Lindqvist."))
@@ -831,16 +838,17 @@ try:
     _c = config.load()
     _names = [p["name"] for p in _c["prompts"]]
     check("Aufträge: neue kommen einmal dazu, der eigene bleibt",
-          _names == ["Arztbrief", "Zusammenfassung", "Meeting-Protokoll", "Visite", "Pflegebericht"]
-          and _c["prompts"][0]["text"] == "mein eigener" and _c["config_version"] == 10, _names)
-    check("Aufträge: Aufnahme zeigt Visite, Protokoll, Arztbrief (den eigenen) und Pflegebericht, die Zusammenfassung nicht mehr",
-          [p["record"] for p in _c["prompts"]] == [True, False, True, True, True], [p["record"] for p in _c["prompts"]])
+          _names == ["Arztbrief", "Protokoll", "Visite", "Pflegebericht"]
+          and _c["prompts"][0]["text"] == "mein eigener" and _c["config_version"] == 11, _names)
+    check("Aufträge: Aufnahme zeigt Visite, Protokoll, Arztbrief (den eigenen) und Pflegebericht; die Zusammenfassung ab Werk ist weg",
+          [p["record"] for p in _c["prompts"]] == [True, True, True, True], [p["record"] for p in _c["prompts"]])
     config.FILE.write_text(json.dumps({"config_version": 4, "hotkey_hold": ["ctrl", "win"], "prompts": [
         {"name": "Zusammenfassung", "hotkey": [], "text": config.OLD_V4["Zusammenfassung"]},
         {"name": "Meeting-Protokoll", "hotkey": [], "text": "mein Protokoll", "record": False}]}), encoding="utf-8")
     _v5 = config.load()["prompts"]
-    check("Aufträge: unveränderter Text von 1.3.0 wird nachgezogen, geänderter und abgewählter bleiben",
-          _v5[0]["text"] == config.SUMMARY and _v5[1]["text"] == "mein Protokoll" and _v5[1]["record"] is False, _v5)
+    check("Aufträge: unveränderter Text von 1.3.0 wird nachgezogen; als Knopf gewählt bleibt er auch mit 2.4.1; geänderter und abgewählter bleiben",
+          _v5[0]["text"] == config.SUMMARY and _v5[0]["record"] is True and _v5[1]["text"] == "mein Protokoll"
+          and _v5[1]["record"] is False, _v5)
     config.FILE.write_text(json.dumps({"config_version": 3, "hotkey_hold": ["ctrl", "win"], "vocabulary": ["RIVA"],
                                        "llm": {"model": "mein-modell"},
                                        "prompts": [{"name": "Arztbrief", "hotkey": [], "text": "mein eigener"}]}), encoding="utf-8")
@@ -848,10 +856,11 @@ try:
     _c["prompts"] = _c["prompts"][:1]
     config.save(_c)
     check("Aufträge: gelöschte kommen nicht wieder", [p["name"] for p in config.load()["prompts"]] == ["Arztbrief"])
-    check("Aufträge: neue Installation hat alle acht", len(config.DEFAULTS["prompts"]) == 8)
+    check("Prompts: eine neue Installation hat sechs", [p["name"] for p in config.DEFAULTS["prompts"]]
+          == ["Glätten", "E-Mail", "Protokoll", "Arztbrief", "Visite", "Pflegebericht"])
     # 1.7.1: Visite (SOAP) und Pflegebericht; die Zeile auf der Seite Aufnahme
     _row = lambda c: [p["name"] for p in c["prompts"] if p.get("record")]
-    check("Aufnahme ab Werk: Visite, Meeting-Protokoll, Arztbrief, Pflegebericht",
+    check("Aufnahme ab Werk: Visite, Protokoll, Arztbrief, Pflegebericht",
           sorted(_row(config.DEFAULTS)) == sorted(config.ON_RECORD) and config.ON_RECORD[0] == "Visite", _row(config.DEFAULTS))
     _old = lambda **rec: [{"name": n, "hotkey": ["f8"] if n == "Glätten" else [], "text": "x", **({"record": rec[k]} if (k := n.replace("-", "_").replace("ä", "ae")) in rec else {})}
                           for n in ("Glätten", "E-Mail", "Stichpunkte", "Arztbrief", "Zusammenfassung", "Meeting-Protokoll")]
@@ -859,7 +868,7 @@ try:
         Glaetten=True, E_Mail=False, Stichpunkte=False, Arztbrief=False, Zusammenfassung=True, Meeting_Protokoll=True)}), encoding="utf-8")
     _c = config.load()
     check("1.7.0 -> 1.7.1, Auswahl nie geändert: neue Zeile, nichts gelöscht",
-          sorted(_row(_c)) == sorted(config.ON_RECORD) and len(_c["prompts"]) == 8 and _c["config_version"] == 10, _row(_c))
+          sorted(_row(_c)) == sorted(config.ON_RECORD_V10) and len(_c["prompts"]) == 8 and _c["config_version"] == 11, _row(_c))
     check("Glätten bleibt als Auftrag mit seiner Taste", config.prompt_by_name(_c, "Glätten")["hotkey"] == ["f8"] and config.prompt_by_name(_c, "Glätten")["record"] is False)
     config.save(_c); _again = config.load()
     check("Die Umstellung läuft nur einmal", _again["prompts"] == _c["prompts"])
@@ -883,8 +892,29 @@ try:
     check("2.0 -> 2.1: unveränderter Text ab Werk wird ersetzt, Haken bleiben; eigener Text und eigener Prompt bleiben",
           _c["prompts"][0]["text"] == config.SOAP and _c["prompts"][0].get("pin") is True
           and _c["prompts"][1]["text"] == "mein eigener Pflegetext" and _c["prompts"][2]["text"] == "alter Text ab Werk"
-          and _c["config_version"] == 10, [p["text"][:20] for p in _c["prompts"]])
+          and _c["config_version"] == 11, [p["text"][:20] for p in _c["prompts"]])
     config.OLD_V9.clear(); config.OLD_V9.update(_keep)
+    # 2.4.1: sechs Prompts statt acht; nur Unverändertes ab Werk wird angefasst
+    _v10 = [dict(p) for p in config.PROMPTS_V10] + [{"name": "Tumorboard", "hotkey": [], "text": "Notiz.", "pin": True}]
+    config.FILE.write_text(json.dumps({"config_version": 10, "hotkey_hold": ["ctrl", "win"], "prompts": _v10}), encoding="utf-8")
+    _c = config.load()
+    check("2.4.0 -> 2.4.1: ab Werk unverändert werden es sechs, der eigene Prompt bleibt, Glätten behält F8",
+          [p["name"] for p in _c["prompts"]] == ["Glätten", "E-Mail", "Arztbrief", "Protokoll", "Visite", "Pflegebericht", "Tumorboard"]
+          and config.prompt_by_name(_c, "Glätten")["text"] == config.SMOOTH and config.prompt_by_name(_c, "Glätten")["hotkey"] == ["f8"]
+          and config.prompt_by_name(_c, "Protokoll")["text"] == config.PROTOCOL and config.prompt_by_name(_c, "Protokoll")["record"]
+          and _c["config_version"] == 11, [p["name"] for p in _c["prompts"]])
+    _v10 = [dict(p) for p in config.PROMPTS_V10]
+    for _p in _v10:
+        if _p["name"] == "Stichpunkte": _p["hotkey"] = ["f9"]
+        if _p["name"] == "Zusammenfassung": _p["text"] += " Mit Fokus auf Termine."
+        if _p["name"] == "E-Mail": _p["text"] = "Meine E-Mail-Regeln."
+    config.FILE.write_text(json.dumps({"config_version": 10, "hotkey_hold": ["ctrl", "win"], "prompts": _v10,
+                                       "llm": {"auto_prompt": "Meeting-Protokoll"}}), encoding="utf-8")
+    _c = config.load()
+    check("2.4.0 -> 2.4.1: mit Taste, geändert oder für jedes Diktat eingestellt bleibt, wie es ist",
+          {"Stichpunkte", "Zusammenfassung", "Meeting-Protokoll"} <= {p["name"] for p in _c["prompts"]}
+          and "Protokoll" not in {p["name"] for p in _c["prompts"]}
+          and config.prompt_by_name(_c, "E-Mail")["text"] == "Meine E-Mail-Regeln.", [p["name"] for p in _c["prompts"]])
     check("2.1: Prüfsummen der alten Texte für sechs Prompts, keiner davon gilt für den heutigen Text",
           len(config.OLD_V9) == 6 and all(len(h) == 64 for h in config.OLD_V9.values())
           and all(_hl.sha256(p["text"].encode()).hexdigest() != config.OLD_V9.get(p["name"]) for p in config.DEFAULTS["prompts"]))
@@ -911,7 +941,7 @@ try:
                                        "dictionary": {"Riba": "RIVA"}}), encoding="utf-8")
     _c7 = config.load()
     check("1.6.0: Übungssätze werden aufgehoben, Fachrichtung leer", _c7["training_keep"] is True and _c7["field"] == ""
-          and _c7["config_version"] == 10 and _c7["training_scores"] == [])
+          and _c7["config_version"] == 11 and _c7["training_scores"] == [])
     import numpy as _np
     training.keep(_np.zeros(16000, dtype=_np.float32), "Erster Übungssatz.")
     training.keep(_np.zeros(8000, dtype=_np.float32), "Ein Prüfsatz.", test=True)
@@ -934,12 +964,12 @@ try:
                                        "model_choice": "genau"}), encoding="utf-8")
     _c6 = config.load()
     check("1.5.0: Sprecher trennen an, Canary wird Deutsch", _c6["speakers"] is True and _c6["model_choice"] == "de"
-          and _c6["config_version"] == 10 and set(config.MODELS) == {"de", "multi"} and _c6["handover_frame"] == "zna", _c6.get("model_choice"))
+          and _c6["config_version"] == 11 and set(config.MODELS) == {"de", "multi"} and _c6["handover_frame"] == "zna", _c6.get("model_choice"))
     config.FILE.write_text(json.dumps({"config_version": 6, "hotkey_hold": ["ctrl", "win"], "speakers": False,
                                        "model_choice": "multi", "handover_frame": "its"}), encoding="utf-8")
     _c6 = config.load()
     check("2.1.1: Sprecher trennen gilt wieder überall als Vorgabe, auch wo es abgeschaltet war (einmal)",
-          _c6["speakers"] is True and _c6["model_choice"] == "multi" and _c6["handover_frame"] == "its" and _c6["config_version"] == 10)
+          _c6["speakers"] is True and _c6["model_choice"] == "multi" and _c6["handover_frame"] == "its" and _c6["config_version"] == 11)
     _c6["speakers"] = False
     config.save(_c6)
     check("2.1.1: wer danach abschaltet, bleibt abgeschaltet", config.load()["speakers"] is False)

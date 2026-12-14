@@ -66,6 +66,16 @@ CUED = re.compile(rf"\b({STRONG}|{WEAK})\s+((?:(?:Dr\.|Prof\.|med\.)\s+)*{NAME}(
 STRONG_RX = re.compile(rf"(?:{STRONG})$")
 SURE_RX = re.compile(r"\b(?:" + "|".join(sorted(SURE, key=len, reverse=True)) + r")(?:-" + NAME + r")?\b")
 WORDS = re.compile(r"\w+(?:[-_]\w+)*|\S")
+# Was das Erkennungsmodell gern meldet, aber niemanden erkennbar macht (gemessen am 14.12.2026 an erfundenen Diktaten):
+# Pronomen als Person („ich“, „mich“: das Sprachmodell beugte danach „[NAME_1] schlägt vor“), „E-Mail“ als Kontakt,
+# Gattungswörter wie „Team“, „Stationszimmer“ oder „Personalabteilung“ als Ort oder Einrichtung.
+PRONOUNS = set("""ich mich mir mein meine meinen meinem meiner du dich dir dein deine er sie es ihn ihm ihr ihre ihnen
+wir uns unser unsere euch euer man jemand niemand jeder jede alle beide""".split())
+GENERIC = re.compile(r"(?:e-?mail|mail|team|station|klinik|krankenhaus|praxis|abteilung|verwaltung|büro|sekretariat|labor|"
+                     r"ambulanz|notaufnahme|apotheke|leitung|direktion|haus|heim|"
+                     r"\w+(?:abteilung|zimmer|station|dienst|direktion|controlling|verwaltung|leitung|team|büro|sekretariat|"
+                     r"konferenz|besprechung|raum|ambulanz|praxis|klinik|heim|zentrale|stelle|logie|chirurgie|iatrie|medizin|pflege))",
+                     re.IGNORECASE)                       # auch Fachrichtungen: Radiologie, Unfallchirurgie, Geriatrie
 _session = _tok = None
 
 
@@ -142,6 +152,19 @@ def _medical(span: str) -> bool:
                                for w in words)
 
 
+def _plain(span: str, label: str) -> bool:
+    """Ein Fund des Modells, der niemanden erkennbar macht: Pronomen, „E-Mail“ ohne Adresse, Telefon ohne Ziffer,
+    ein einzelnes Gattungswort als Ort oder Einrichtung."""
+    words = re.findall(r"[\w-]+", span)
+    if words and all(w.lower() in PRONOUNS for w in words):
+        return True
+    if label == "email":
+        return "@" not in span
+    if label == "phone number":
+        return not re.search(r"\d", span)
+    return label in ("address", "location", "organization") and len(words) == 1 and bool(GENERIC.fullmatch(words[0]))
+
+
 def find(text: str, model: bool = True, lenient: bool = False):
     """Alle zu schützenden Stellen als (Anfang, Ende, Art), ohne Überschneidungen, von vorn nach hinten.
 
@@ -178,6 +201,8 @@ def find(text: str, model: bool = True, lenient: bool = False):
                 span = text[a:b]
                 if _medical(span) or (label != "person" and re.fullmatch(r"[A-ZÄÖÜ0-9-]{2,6}", span)):
                     continue                                # Fachbegriffe und Abkürzungen (RIVA, COPD) sind keine Orte
+                if _plain(span, label):
+                    continue                                # „ich“, „E-Mail“, „Team“: erkennt niemanden
                 if lenient:
                     words = re.findall(r"[A-Za-zÄÖÜäöüß]{4,}", span)
                     if label == "person" and score < 0.6:

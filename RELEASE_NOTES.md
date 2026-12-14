@@ -1,3 +1,19 @@
+## LocalScribe 2.4.1
+
+- **Sechs Prompts statt acht, die allgemeinen neu geschrieben.** Ab Werk gibt es Glätten, E-Mail, Protokoll,
+  Arztbrief, Visite und Pflegebericht. Stichpunkte und Zusammenfassung gehen im Protokoll auf. Das Protokoll gliedert
+  nach Themen, mit Entscheidungen, Aufgaben („Wer: was, bis wann“) und offenen Punkten. Die E-Mail beginnt mit einem
+  Betreff und kommt ohne Floskeln aus. Glätten nimmt bei einer Selbstkorrektur („nein, zehn Milligramm“) nur das
+  Gemeinte. Geprüft an erfundenen Diktaten gegen die bisherigen Texte. Wer einen dieser Prompts geändert, mit einer
+  Taste belegt, angepinnt oder als Knopf auf der Seite Aufnahme gewählt hat, behält ihn; eigene Prompts bleiben.
+- **Schutz vor dem Versand genauer.** Die Namenserkennung hielt „ich“, „mich“, „E-Mail“, „Team“ oder
+  „Personalabteilung“ für persönliche Angaben und ersetzte sie durch Platzhalter. Das Sprachmodell schrieb dann etwa
+  „Ich schlägt vor“ oder „Hallo E-Mail,“. Solche Wörter bleiben jetzt stehen; Namen, Orte, Kliniken, Daten und
+  Nummern werden weiter ersetzt (gemessen: 34 von 34 an erfundenen Sätzen).
+- **Einstellungen schlichter.** Die kleinen „i“ und die langen Texte beim Überfahren sind weg; was man wissen muss,
+  steht als kurze Zeile auf der Seite. Die Leiste links zeigt immer alle vier Seiten, die Einstellung dafür entfällt.
+  Ob die Übergabe auf der Seite Aufnahme angeboten wird, steht im Reiter Prompts, Karte „Übergabe“.
+
 ## LocalScribe 2.4.0
 
 - **Profile sind von Anfang an da.** Unten links im Fenster steht immer, wer diktiert. Dein erstes Profil hast du von

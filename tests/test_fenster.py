@@ -234,7 +234,8 @@ check("Noirdoc gewählt: Adresse und Vorgabe Gemini 4 Hydrogen mit wenig Nachden
       and L.url.isHidden(), (L.url.text(), L.model_name(), L.active))
 check("Der Schlüssel von OpenRouter geht nicht an Noirdoc", L._live()[1] == "" and not asked
       and "einfügen" in L.key.placeholderText(), (L._live()[1], asked, L.key.placeholderText()))
-check("Hinweis zu Noirdoc steht beim Info-Zeichen neben dem Modell", "Noirdoc" in L.advice.toolTip())
+check("Hinweis zu Noirdoc steht sichtbar unter der Adresse, als ein Satz",
+      "Noirdoc" in L.advice.text() and not L.advice.isHidden() and L.advice.text().count(".") <= 1, L.advice.text())
 L.key.setText("px-probe")
 L.save()
 check("Speichern legt den Anbieter Noirdoc mit eigenem Schlüssel an; der von OpenRouter bleibt",
@@ -300,16 +301,16 @@ check("Ab Werk: Was kein Knopf auf der Seite Aufnahme ist, steht in der Auswahll
 P.new_prompt(name="Tumorboard-Notiz", text="Schreibe eine Notiz für das Tumorboard.")
 P.on_pin.setChecked(True)
 P.save()
-A.menu["Wortschatz"].setChecked(False)
-A.save_menu()
+hub.rebuild_nav()
 pinned = [b.property("prompt") for b in hub.pins]
 check("Angepinnter Prompt steht als Menüpunkt links, unter Aufnahme",
       pinned == ["Tumorboard-Notiz"] and hub.nav.indexOf(hub.pins[0]) == hub.nav.indexOf(hub.buttons.button(1)) + 1, pinned)
-check("Abgewählter Menüpunkt verschwindet aus der Leiste, die anderen bleiben",
-      hub.buttons.button(2).isHidden() and not hub.buttons.button(0).isHidden() and ctl.cfg["menu_hidden"] == ["Wortschatz"])
-A.menu["Wortschatz"].setChecked(True)
-A.save_menu()
-check("Wieder angekreuzt, steht er wieder da", not hub.buttons.button(2).isHidden() and ctl.cfg["menu_hidden"] == [])
+ctl.cfg["menu_hidden"] = ["Wortschatz", "Verlauf"]          # aus einer Fassung bis 2.4.0: zählt nicht mehr
+hub.rebuild_nav()
+check("Die Leiste zeigt immer alle vier Seiten; es gibt dafür keine Einstellung mehr",
+      not any(hub.buttons.button(i).isHidden() for i in range(4)) and not hasattr(A, "menu")
+      and "Leiste links" not in [w.text() for w in A.findChildren(QtWidgets.QLabel)])
+ctl.cfg["menu_hidden"] = []
 
 # Einstellungen, Prompts: Das Zeichen neben der Anweisung formuliert aus oder verbessert (wie auf der Seite Aufnahme)
 hub.show_page(3)
@@ -537,17 +538,19 @@ check("„Auswerten“ dort wertet Ablage und Text zusammen aus, für den Bereic
 V._new()
 QtWidgets.QDialog.exec = real_exec
 hub.show_page(3)
-S.show_tab(4)
-A.menu["Übergabe"].setChecked(False)
-A.save_menu()
+S.show_tab(3)
+PP = S.pages[3]
+PP._discard()                                     # frühere Prüfungen haben die Seite verändert
+PP.offer.click()                                  # Reiter Prompts, Karte Übergabe: ein Klick gilt sofort
 hub.show_page(1)
 settle()
-check("In den Einstellungen abgewählt, verschwindet die Auswahl „Übergabe“ von der Seite Aufnahme",
-      ctl.cfg["menu_hidden"] == ["Übergabe"] and V.task_hand is False
-      and "Übergabe  ▾" not in [V.task_row.itemAt(k).widget().text() for k in range(V.task_row.count())])
+check("Im Reiter Prompts abgewählt, verschwindet die Auswahl „Übergabe“ von der Seite Aufnahme",
+      ctl.cfg["menu_hidden"] == ["Übergabe"] and V.task_hand is False and not PP.dirty
+      and "Übergabe  ▾" not in [V.task_row.itemAt(k).widget().text() for k in range(V.task_row.count())],
+      (ctl.cfg["menu_hidden"], V.task_hand, PP.dirty))
 hub.show_page(3)
-A.menu["Übergabe"].setChecked(True)
-A.save_menu()
+PP.offer.click()
+check("Wieder angekreuzt, steht die Übergabe wieder auf der Seite Aufnahme", ctl.cfg["menu_hidden"] == [] and PP.offer.isChecked())
 S.show_tab(0)
 settle()
 check("Sprecher trennen steht in den Einstellungen und ist ab Werk an; in der Leiste der Aufnahme steht es nicht mehr",
@@ -738,7 +741,7 @@ check("Profile: Einfügen bringt nur Neues, überschreibt nichts und sagt, wie v
       and ctl.cfg["prompts"][-1] == {"name": "Konsil", "hotkey": [], "text": "Konsil.", "pin": False}
       and "1 im Wörterbuch" in F.people_note.text() and "1 Prompts" in F.people_note.text(), F.people_note.text())
 hub.profile_rename("Station 3", "Station 3 Nacht")
-check("Profile: Umbenennen gilt überall", config.ACTIVE == "Station 3 Nacht" and "Station 3 Nacht" in hub.profile_btn.toolTip()
+check("Profile: Umbenennen gilt überall", config.ACTIVE == "Station 3 Nacht" and "Station 3 Nacht" in hub.profile_btn.text()
       and config.profile_names() == ["Station 3 Nacht"] and "heißt jetzt" in F.people_note.text())
 hub.profile_rename("", "Frau Dr. Sommer")
 check("Profile: Das Profil dieses Rechners bekommt einen Anzeigenamen", config.local_name(ctl.cfg) == "Frau Dr. Sommer"
@@ -760,14 +763,19 @@ F.history.click()
 check("Profile: Der Schalter für den Verlauf gilt sofort", ctl.cfg["history_enabled"] is F.history.isChecked())
 F.history.click()
 
+# Keine Info-Zeichen mehr; ein Hinweis beim Überfahren ist höchstens ein kurzer Satz
+_signs = hub.findChildren(QtWidgets.QLabel, "info")
+_tips = [w.toolTip() for w in hub.findChildren(QtWidgets.QWidget) if w.toolTip()]
+_long = [t for t in _tips if len(t) > 90 or "gilt sofort" in t.lower()]
+check("Fenster: kein Info-Zeichen „i“, kein langer Hinweis beim Überfahren", not _signs and not _long, (len(_signs), _long[:3]))
+
 # Wortschatz, Wörterbuch: Lernschalter und das Profil, in das geschrieben wird
 hub.show_page(2)
 hub.pages[2][1].show_tab(0)
 W = hub.pages[2][1].pages[0]
 settle()
 check("Wörterbuch: Der Lernschalter steht auch hier und gilt sofort",
-      W.edits.isChecked() is bool(ctl.cfg.get("learn_edits", True)) and W.badge.text() == "Profil: Frau Dr. Sommer"
-      and "2 Einträge" in W.badge.toolTip(), (W.badge.text(), W.badge.toolTip()))
+      W.edits.isChecked() is bool(ctl.cfg.get("learn_edits", True)) and W.badge.text() == "Profil: Frau Dr. Sommer", W.badge.text())
 W.edits.setChecked(False)
 check("Wörterbuch: Abgeschaltet ist das Lernen aus Verbesserungen aus", ctl.cfg["learn_edits"] is False)
 W.edits.setChecked(True)
