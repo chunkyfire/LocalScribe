@@ -9,6 +9,11 @@ In den Einstellungen steht daneben ein mehrsprachiges Modell zur Wahl (NVIDIA Pa
 (rund 1,3 GB, alle Modelle liegen bei, kein Internet nötig) oder `…-windows.zip` (rund 100 MB, lädt das Sprachmodell
 beim ersten Start).
 
+**In einer Minute erklärt:** [Erklärvideo](https://chunkyfire.github.io/LocalScribe/video.html) – Aufnahme, Diktat per
+Taste, andere Töne stumm, Lernen aus Verbesserungen.
+
+<a href="https://chunkyfire.github.io/LocalScribe/video.html"><img src="docs/erklaervideo.jpg" width="560" alt="Erklärvideo: LocalScribe in einer Minute"></a>
+
 **Wie gut und wie schnell** (Methode und Einzelwerte in [`werkzeug/messen/ERGEBNIS.md`](werkzeug/messen/ERGEBNIS.md)):
 
 | Messung | LocalScribe | zum Vergleich |

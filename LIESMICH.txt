@@ -64,6 +64,7 @@ Mehr
 ----
 Handbuch:                LocalScribe-Handbuch.pdf (in diesem Ordner)
 Online:                  https://chunkyfire.github.io/LocalScribe/
+Erklärvideo:             https://chunkyfire.github.io/LocalScribe/video.html
 Technische Dokumentation: https://chunkyfire.github.io/LocalScribe/technik.html
 Lizenzen:                LICENSE.txt, THIRD_PARTY.txt
 

@@ -1,3 +1,12 @@
+## LocalScribe 2.3.2
+
+- **Seite Aufnahme: Der fertige Text steht wieder in der normalen Textfarbe.** Bisher erbte er das Grau der Vorschau,
+  sobald während einer Aufnahme die erste Vorschau erschienen war: Der ganze Text blieb grau, auch nach dem Stopp.
+  Jetzt ist nur noch die Vorschau der Äußerung grau, die gerade gesprochen wird.
+- **Erklärvideo.** Eine Minute zeigt die Seite Aufnahme, das Diktat per Taste, das Stummschalten anderer Töne und das
+  Lernen aus Verbesserungen. Das Handbuch verlinkt es auf der ersten Seite:
+  https://chunkyfire.github.io/LocalScribe/video.html
+
 ## LocalScribe 2.3.1
 
 - **LocalScribe lernt aus deinen Verbesserungen.** Berichtigst du im eingefügten Text ein Wort, das falsch erkannt

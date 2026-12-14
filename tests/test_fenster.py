@@ -588,5 +588,31 @@ check("Es bleibt ein Ankreuzfeld: Klick schaltet um, auch auf dem Text", long.is
 check("Einstellungen: Die Ankreuzfelder mit langen Texten brechen um",
       all(isinstance(w, Check) for w in (hub.settings.auto_check, hub.settings.signs, hub.settings.warm, L.protect, L.fix)))
 
+# Vorschau der laufenden Äußerung (grau) und fertiger Text: Der fertige Text darf das Grau nicht erben
+from PySide6 import QtCore as _QtCore, QtGui as _QtGui
+
+
+def grey_at(edit, pos):
+    c = _QtGui.QTextCursor(edit.document())
+    c.setPosition(pos)
+    c.setPosition(pos + 1, _QtGui.QTextCursor.KeepAnchor)
+    brush = c.charFormat().foreground()
+    return brush.style() != _QtCore.Qt.NoBrush and brush.color().name() == "#7a7a7a"
+
+
+_V = hub.pages[1][1]                        # Seite Aufnahme
+_V.before = ""
+_V.text.setPlainText("")
+_V._live("", "eins zwei")
+first = grey_at(_V.text, 0)
+_V._live("Eins zwei.")
+check("Aufnahme: Der fertige Text erbt nicht das Grau der Vorschau", first and not grey_at(_V.text, 0), (first, _V.text.toPlainText()))
+_V._live("Eins zwei.", "drei vier")
+check("Aufnahme: Die Vorschau steht grau hinter dem fertigen Text", not grey_at(_V.text, 0) and grey_at(_V.text, len("Eins zwei.") + 2))
+_V._live("Eins zwei. Drei vier.")
+check("Aufnahme: Nach der Vorschau hat wieder der ganze Text die Textfarbe", not grey_at(_V.text, 0) and not grey_at(_V.text, 15))
+_V.text.setPlainText("")
+
+
 print("FEHLER:" if failed else "ALLES OK", failed or "")
 sys.exit(1 if failed else 0)

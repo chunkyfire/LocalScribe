@@ -53,6 +53,9 @@ svg.p text { fill: var(--ink); stroke: none; font: 800 15px var(--font); text-an
 .lead { grid-column: 1 / -1; margin-top: 34px; display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; }
 .lead .dl { display: inline-block; background: var(--mark); color: var(--ink); border: 2.5px solid var(--ink); border-radius: 6px; padding: 14px 22px; font-weight: 800; font-size: 18px; text-decoration: none; line-height: 1.2; }
 .lead .dl small { display: block; font-weight: 600; font-size: 13px; margin-top: 3px; }
+.lead .acts { display: grid; gap: 10px; }
+.lead .vid { display: block; color: var(--ink); border: 2.5px solid var(--ink); border-radius: 6px; padding: 9px 22px; font-weight: 800; font-size: 16px; text-decoration: none; line-height: 1.2; }
+.lead .vid small { display: inline; font-weight: 600; font-size: 13px; margin-left: 10px; }
 .lead .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .lead .nums b { display: block; font-weight: 800; font-size: 26px; line-height: 1.1; }
 .lead .nums span { font-size: 13.5px; line-height: 1.3; display: block; margin-top: 4px; }
@@ -206,7 +209,8 @@ code { font: 600 14px ui-monospace, Consolas, monospace; background: #eef0ed; pa
     <rect x="96" y="166" width="190" height="72" rx="6"/><path fill="#c6ff3d" stroke="none" d="M112 182h150v13H112zM112 204h96v13h-96z"/><path d="M218 201v19" stroke-width="5"/>
   </svg></div>
   <div class="lead">
-    <a class="dl" href="https://github.com/chunkyfire/LocalScribe/releases/latest">Aktuelle Version laden<small>Windows · kostenlos · GitHub Releases</small></a>
+    <div class="acts"><a class="dl" href="https://github.com/chunkyfire/LocalScribe/releases/latest">Aktuelle Version laden<small>Windows · kostenlos · GitHub Releases</small></a>
+      <a class="vid" href="https://chunkyfire.github.io/LocalScribe/video.html">▶ Erklärvideo<small>eine Minute</small></a></div>
     <div class="nums">
       <div><b>8,3 %</b><span>Wortfehlerrate an fünf ärztlichen Diktaten eines Sprechers. Drei Cloud-Dienste für ärztliche Dokumentation an denselben Diktaten: 8,3&nbsp;%, 9,7&nbsp;% und 9,7&nbsp;%.</span></div>
       <div><b>2 Sekunden</b><span>für ein 45-Sekunden-Diktat auf einem Büro-PC, ohne Grafikkarte.</span></div>
@@ -219,7 +223,7 @@ code { font: 600 14px ui-monospace, Consolas, monospace; background: #eef0ed; pa
     <div><svg class="p"><use href="#i-once"/></svg><span>einmal Internet, danach keins mehr</span></div>
     <div><svg class="p"><use href="#i-noadmin"/></svg><span>keine Admin&shy;rechte</span></div>
   </div>
-  <span class="no">Version 2.3.1</span>
+  <span class="no">Version 2.3.2</span>
 </section>
 
 <section class="sheet" id="installieren">

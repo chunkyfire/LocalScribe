@@ -1036,6 +1036,7 @@ class Transcript(QtWidgets.QWidget):
         follow = bar.value() >= bar.maximum() - 4
         position = bar.value()
         self.final = text
+        self.text.setCurrentCharFormat(QtGui.QTextCharFormat())    # sonst erbt der neue Text das Grau der Vorschau
         self.text.setPlainText(text)
         if glimpse:
             cursor = self.text.textCursor()
@@ -2535,6 +2536,7 @@ class VisitPage(Page):
     def _live(self, text, glimpse=""):
         bar = self.text.verticalScrollBar()
         self.text.blockSignals(True)
+        self.text.setCurrentCharFormat(QtGui.QTextCharFormat())    # sonst erbt der neue Text das Grau der Vorschau
         self.text.setPlainText(self._whole(text))
         if glimpse:
             cursor = self.text.textCursor()
