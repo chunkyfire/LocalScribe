@@ -1,11 +1,11 @@
 """Sprechertrennung an echten Gesprächen mit bekannten Sprechern messen.
 
-    python gespraech.py <parquet mit audio, timestamps_start, timestamps_end, speakers> [Anzahl] [SAME=0.42 ...]
+    python gespraech.py <parquet mit audio, timestamps_start, timestamps_end, speakers> [Anzahl] [TWIN=0.70 ...]
 
 Datensätze im Format von diarizers-community (VoxConverse, CallHome). Der Ton läuft durch dieselbe Klasse wie in
 der App (sprecher.Turns). Gemessen wird der Anteil der Sprechzeit, der dem richtigen Sprecher zugeordnet ist (nach
 bester Zuordnung der Nummern; Sprache, die keinem Sprecher zugeordnet wurde, zählt als falsch), und ob die Zahl
-der Sprecher stimmt. Weitere Argumente wie SAME=0.36 überschreiben Konstanten aus sprecher.py.
+der Sprecher stimmt. Weitere Argumente wie START=0.5 überschreiben Konstanten aus sprecher.py.
 """
 import io
 import itertools

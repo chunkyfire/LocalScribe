@@ -247,6 +247,8 @@ DEFAULTS = {
     "seen_version": "",           # zuletzt gesehene Fassung: Nach einem Update zeigt das Fenster einmal, was neu ist
     "visite_rules": "",           # Hausregeln (Schockraum, Labor, Zuständigkeiten), die Jev mitbekommt; leer = keine
     "training_done": [],          # Stimmtraining: schon gelesene Sätze
+    "say_field": "",              # Einsprechen: gewählte Fachrichtung; leer = die des Stimmtrainings
+    "say_done": [],               # Einsprechen: Wörter, die schon dran waren (klein geschrieben)
     "phone": {"enabled": False, "port": 8765, "token": ""},   # Handy als Mikrofon (Webseite im eigenen Netz)
     "config_version": 11,
     "quantization": "int8",

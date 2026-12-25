@@ -14,7 +14,11 @@ Fachwörter im Wortschatz, sinkt die Wortfehlerrate von 14,2 % (Wortschatz nur i
 Ohne passenden Wortschatz bringt das Verfahren nichts; ein sehr großes allgemeines Lexikon schadet sogar. Deshalb
 gilt der Bonus nur für die Kernbegriffe und den eigenen Wortschatz.
 """
+import logging
+
 import numpy as np
+
+log = logging.getLogger("diktat")
 
 MIN_WORD = 4        # kürzere Wörter passen auf zu viele Alltagswörter
 GAMMA = 2.3         # eine Pause kommt nur infrage, wenn das Modell sie selbst ernsthaft erwägt
@@ -162,9 +166,9 @@ def _inner(model):
     return asr if hasattr(asr, "_decoder_joint") and hasattr(asr, "_decode_tokens") else None
 
 
-def install(model, terms, beam=8, weight=2.0):
+def install(model, terms, beam=8, weight=2.0, sounds=None):
     """Hängt das Verfahren in ein onnx-asr-Modell ein; ohne Begriffe (oder beam < 2) gilt wieder das einfache
-    Dekodieren. Gibt True zurück, wenn es aktiv ist."""
+    Dekodieren. sounds: Klangvorlagen eingesprochener Wörter (klang.Sounds). Gibt True zurück, wenn es aktiv ist."""
     asr = _inner(model)
     if asr is None:
         return False
@@ -184,8 +188,16 @@ def install(model, terms, beam=8, weight=2.0):
             found, at, _ = decode(asr, e[: int(n)], beam, bias)[0]
             # Die Suche überspringt selten eine unsichere Passage ganz: dann gilt die einfache Lesart.
             if kwargs.get("need_logprobs") or words(found) < words(list(tokens)) - 2:
-                yield tokens, times, logprobs
+                found, at = tokens, times
             else:
-                yield found, at, None
+                logprobs = None
+            if sounds and not kwargs.get("need_logprobs"):
+                try:
+                    before = found
+                    found, at = sounds.apply(asr._vocab, found, at, e[: int(n)])
+                    logprobs = logprobs if found is before or list(found) == list(before) else None
+                except Exception:
+                    log.exception("Klangvorlagen übersprungen")
+            yield found, at, logprobs
     asr._decoding = decoding
     return True

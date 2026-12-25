@@ -4,6 +4,7 @@ import pathlib
 import re
 import sys
 import tempfile
+import time
 
 import numpy as np
 
@@ -41,6 +42,9 @@ t = engine.postprocess("Stent im Riba, Trimbo und Trossiba, Rücksprache mit Has
 check("Eigene Begriffe werden am Klang erkannt",
       t == "Stent im RIVA, Trimbow und Tresiba, Rücksprache mit Hassenkötter. Der RIVA ist frei, die Rippe nicht.", t)
 check("Ohne eigene Begriffe bleibt es", "Riba" in engine.postprocess("Stent im Riba", cfg))
+voc = dict(cfg, vocabulary=["RIVA", "Akne", "Hertz", "Lyse", "Pessar"])
+t = "Ein Paar aus Riga legt eine Akte auf den Tisch, das Herz schlägt, lose Zähne, mehr nicht."
+check("Echte Wörter mit vier Buchstaben werden nie zum eigenen Begriff", engine.postprocess(t, voc) == t, engine.postprocess(t, voc))
 
 # ----- Stimmtraining
 read, learned, open_ = training.learn(
@@ -49,6 +53,8 @@ read, learned, open_ = training.learn(
 check("Training lernt Hörfehler", read and ("Riba", "RIVA") in learned and ("Set Implantation", "Stentimplantation") in learned, str(learned))
 read, learned, open_ = training.learn("Cave: Nierenfunktion beachten.", "Kabel Nierenfunktion beachten.")
 check("Training lernt keine echten Wörter um", read and not learned and open_ == [("Kabel", "Cave")], str((learned, open_)))
+read, learned, open_ = training.learn("Die Frequenz liegt bei fünfzig Hertz.", "Die Frequenz liegt bei fünfzig Herz.")
+check("Training lernt auch kurze echte Wörter nicht um", read and not learned and open_ == [("Herz", "Hertz")], str((learned, open_)))
 read, learned, open_ = training.learn("Im Verlauf rückläufige Entzündungsparameter.", "Im Verlauf rückläufiger Entzündungsparameter.")
 check("Training lernt keine Beugungsformen", read and not learned, str(learned))
 check("Anderer Satz gelesen: nichts lernen", training.learn("Pantoprazol vierzig Milligramm.", "Das Wetter ist heute schön.") == (False, [], []))
@@ -107,6 +113,52 @@ talk = sprecher.dialogue(["Guten Tag.", "Hallo. Ja.", "Wie geht es?", "Gut."], [
 check("Gesprächstext", talk == "Sprecher 1: Guten Tag.\n\nSprecher 2: Hallo. Ja.\n\nSprecher 1: Wie geht es?\n\nSprecher 2: Gut.", talk)
 check("Eine Stimme: keine Sprecherzeilen", sprecher.dialogue(["a", "b"], [1, 1]) == "")
 check("Segmentierungsmodell liegt der App bei", sprecher.SEGMENTER.exists())
+check("Schwankungsmodell der Sprechertrennung liegt der App bei", sprecher.PLDA.exists())
+
+
+def _stimmen(plan, seed=0, verwandt=0):
+    """Erfundene Stimmabdrücke: Sprecher und Schwankung aus dem Modell gewürfelt. plan: Abdrücke je Sprecher.
+    verwandt: So viele Sprecher am Anfang klingen einander ähnlich (wie in echten Gesprächen, Kosinus um 0,3)."""
+    rnd = np.random.default_rng(seed)
+    sprecher._features(np.ones((1, 256)))                        # lädt das Modell
+    p = sprecher._plda
+    back, turn = np.linalg.pinv(p["lda"]), np.linalg.inv(p["turn"])
+    common = rnd.normal(size=128) * np.sqrt(p["between"]) * 0.8
+    out, who = [], []
+    for k, n in enumerate(plan):
+        center = rnd.normal(size=128) * np.sqrt(p["between"]) + (common if k < verwandt else 0)
+        out.append(4.2 * sprecher._unit((center + rnd.normal(size=(n, 128))) @ turn @ back) + p["mean1"])
+        who += [k] * n
+    order = rnd.permutation(len(who))
+    return np.concatenate(out)[order], np.array(who)[order]
+
+
+def _gruppen(prints, seconds):
+    t = object.__new__(sprecher.Turns)
+    t.prints, t.seconds = list(prints), list(seconds)
+    return t._groups()
+
+
+def _gleich(a, b):
+    return len(set(zip(a.tolist(), b.tolist()))) == len(set(a.tolist())) == len(set(b.tolist()))
+
+
+_x, _w = _stimmen([60, 25])
+check("Zwei Stimmen bleiben zwei", _gleich(_gruppen(_x, [3.0] * 85), _w))
+_x, _w = _stimmen([80])
+check("Eine Stimme bleibt eine", _gruppen(_x, [3.0] * 80).max() == 0)
+_x, _w = _stimmen([40, 30, 20, 25], seed=3)
+check("Vier Stimmen bleiben vier", _gleich(_gruppen(_x, [3.0] * 115), _w))
+# Bis 2.5.0: Bei mehr als acht Restgruppen (Lachen, Räuspern, Musik in langen Aufnahmen) vereinte die App weiter, und
+# zwar zuerst die beiden echten Sprecher, weil die sich ähnlicher sind als die Störgeräusche.
+_x, _w = _stimmen([300, 120] + [1] * 14, seed=6, verwandt=2)
+_g = _gruppen(_x, np.where(_w < 2, 3.0, 1.2))
+check("Lange Aufnahme mit vielen Störgeräuschen: Die beiden Sprecher bleiben getrennt",
+      _g.max() == 1 and _gleich(_g[_w < 2], _w[_w < 2]), f"{_g.max() + 1} Sprecher")
+_t0 = time.time()
+_x, _w = _stimmen([1500, 900], seed=7)
+_g = _gruppen(_x, [3.0] * 2400)
+check("Eine Stunde Gespräch ist schnell gruppiert", _gleich(_g, _w) and time.time() - _t0 < 15, f"{time.time() - _t0:.1f} s")
 if sprecher.ready():
     import wave as _wave
     with _wave.open(str(pathlib.Path(__file__).with_name("test_de.wav"))) as _w:

@@ -21,7 +21,7 @@ import queue
 import threading
 import time
 
-from . import fach, training
+from . import training, wortschatz
 
 log = logging.getLogger("diktat")
 DELAY = 0.7         # so lange nach Strg+V, bis der Text im Feld steht
@@ -113,32 +113,21 @@ def pairs(original: str, edited: str):
 
 
 # ---------- Eintragen und Zurücknehmen ----------
-def _known(word: str) -> bool:
-    low = word.lower()
-    from . import alltag
-    return low in fach.load()[0] or low in fach.near()[0] or low in alltag.words()
-
-
 def apply(cfg: dict, learned, open_) -> dict:
     """Trägt das Gelernte in die Einstellungen ein. Gibt zurück, was sich geändert hat (für undo und die Anzeige)."""
-    rec = {"dictionary": [], "vocabulary": [], "corrections": [], "shown": []}
+    rec = {"dictionary": [], "vocabulary": [], "learned": [], "corrections": [], "shown": []}
     data = dict(cfg.get("dictionary") or {})
-    vocab = list(cfg.get("vocabulary") or [])
-    have = {v.lower() for v in vocab}
     for wrong, right in learned:
         if data.get(wrong) != right:
             rec["dictionary"].append([wrong, right, data.get(wrong)])
             data[wrong] = right
             rec["shown"].append((wrong, right))
+    # Fachbegriffe und neue Begriffe bevorzugt ab jetzt schon die Erkennung
+    rec["vocabulary"], rec["learned"] = wortschatz.prefer(cfg, [right for _, right in list(learned) + list(open_)])
+    fresh = {w.lower() for w in rec["vocabulary"] + rec["learned"]}
     for wrong, right in list(learned) + list(open_):
-        # ein neuer Begriff (kein Alltagswort, kein Fachbegriff der App) kommt in den eigenen Wortschatz:
-        # Dann bevorzugt ihn schon die Erkennung
-        if len(right) >= 4 and right.isalpha() and right.lower() not in have and not _known(right):
-            vocab.append(right)
-            have.add(right.lower())
-            rec["vocabulary"].append(right)
-            if (wrong, right) not in rec["shown"]:
-                rec["shown"].append((wrong, right))
+        if right.lower() in fresh and (wrong, right) not in rec["shown"]:
+            rec["shown"].append((wrong, right))
     memory = [list(x) for x in cfg.get("corrections") or []]
     for wrong, right in open_:
         if [wrong, right] not in memory:
@@ -148,8 +137,6 @@ def apply(cfg: dict, learned, open_) -> dict:
                 rec["shown"].append((wrong, right))
     if rec["dictionary"]:
         cfg["dictionary"] = data
-    if rec["vocabulary"]:
-        cfg["vocabulary"] = vocab
     if rec["corrections"]:
         cfg["corrections"] = memory[-200:]
     return rec
@@ -166,6 +153,9 @@ def undo(cfg: dict, rec: dict):
     cfg["dictionary"] = data
     gone = {v.lower() for v in rec.get("vocabulary", [])}
     cfg["vocabulary"] = [v for v in cfg.get("vocabulary") or [] if v.lower() not in gone]
+    gone = {v.lower() for v in rec.get("learned", [])}
+    if gone:
+        cfg["learned"] = [v for v in cfg.get("learned") or [] if v.lower() not in gone]
     drop = [list(x) for x in rec.get("corrections", [])]
     cfg["corrections"] = [list(x) for x in cfg.get("corrections") or [] if list(x) not in drop]
 

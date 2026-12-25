@@ -32,7 +32,7 @@ Taste, andere Töne stumm, Lernen aus Verbesserungen, Profile, Verlauf, Textbaus
 | Wortfehlerrate, fünf ärztliche Diktate eines Sprechers (412 Wörter) | **8,3 %** | Drei Cloud-Dienste für ärztliche Dokumentation: 8,3 %, 9,7 %, 9,7 %. Lokal: Whisper Large v3 Turbo Deutsch 14,1 % |
 | Wortfehlerrate, neun echte Arztdiktate (Corti Med-Dictate, 33 Minuten) | **11,1 %** mit eigenem Wortschatz, 15,4 % ohne | 16,6 % ohne Wortschatz beim Dekodieren |
 | Rechenzeit für 45 Sekunden Diktat (Büro-PC, nur Prozessor) | **2 Sekunden** | |
-| Sprechertrennung, richtig zugeordnete Sprechzeit | 93 % Interviews, 81 % Telefon | bisheriges Verfahren: 89 % und 75 % |
+| Sprechertrennung, richtig zugeordnete Sprechzeit | 93,0 % in 91 Interviews, 89,5 % in 31 simulierten Notrufen | bis 2.5.0: 92,5 % und 87,0 % |
 
 Wenige Sprecher, ruhige Umgebung; Dialekt und Lärm sind nicht gemessen.
 
@@ -135,11 +135,14 @@ beendet sie nicht; sie bleibt im Infobereich (Rechtsklick → Beenden).
   Nur für Forschung, Lehre und den Vergleich von Modellen, kein Medizinprodukt. Die Anweisung ist unter Einstellungen
   änderbar.
 - **Wörterbuch** – falsch Erkanntes automatisch ersetzen. Mit **Hinzufügen** und nur der rechten Spalte reicht die richtige Schreibweise
-  (RIVA, Trimbow, ein Name): Was ähnlich klingt und kein echtes Wort ist, wird so geschrieben. Mit **Wort einsprechen** lernt die App
-  dazu: richtige Schreibweise eintippen, Knopf halten, Wort sprechen. Was die Erkennung daraus
-  macht, wird künftig ersetzt. Übernommen wird nur, was dem richtigen Wort ähnlich ist.
+  (RIVA, Trimbow, ein Name): Was ähnlich klingt und kein echtes Wort ist, wird so geschrieben.
   Mitgeliefert ist ein **medizinisches Basiswörterbuch** (abschaltbar): Fehlschreibungen von rund
   5 900 Wirkstoffen, Diagnosen, anatomischen und klinischen Begriffen. Siehe unten.
+- **Einsprechen** – schwere Wörter einmal vorlesen, in Runden zu 20 Wörtern, etwa zwei Minuten. Fachrichtung wählen, Knopf
+  oder Leertaste halten, den angezeigten Satz vorlesen („Das Wort lautet Rocuronium“). Was die App schon kann, hakt sie nur
+  ab; das andere bevorzugt sie ab dann und erkennt es an deiner Aussprache wieder. Echte Wörter, Zahlen und Einheiten
+  bleiben dabei immer stehen. Am Ende steht, was neu gelernt ist und was noch unsicher blieb. Eigene Wörter (Namen,
+  Stationen, Präparate) gehen genauso: eintippen, durch Komma getrennt. Freiwillig.
 - **Stimmtraining** – Sätze zum Vorlesen: ein Grundstock für alle (etwa 9 Minuten) und je Fachrichtung gut
   30 Minuten (bisher Notfallmedizin, Innere Medizin und Nephrologie). Die App vergleicht, was sie verstanden hat,
   mit dem Satz und trägt deine Aussprache falsch erkannter Fachbegriffe ins Wörterbuch ein. „Messen …“ zeigt mit
@@ -418,7 +421,8 @@ der Auswahl. Quelle: `werkzeug/lesetexte/`, eine Textdatei je Fachrichtung.
 zeigt deine Wortfehlerquote. Einmal vor dem Training und später wieder: So siehst du, was das Vorlesen bringt.
 
 **Der Ton der Übungssätze** wird im Datenordner aufgehoben (nur diese erfundenen Sätze, nie Diktate), damit das
-Sprachmodell später auf deine Stimme nachtrainiert werden kann. „Alle löschen“ auf der Seite entfernt sie. Alles
+Sprachmodell später auf deine Stimme nachtrainiert werden kann. „Alle löschen“ auf der Seite entfernt sie. Auch die
+Sätze vom Einsprechen („Das Wort lautet …“) bleiben, bis du sie oder das Wort im Wörterbuch löschst. Alles
 Gelernte steht auf der Seite Wörterbuch und lässt sich dort ändern oder löschen.
 
 **Aus Aufnahme mit Transkript lernen**: Wer Diktate mit dem fertigen Text dazu hat, wählt die Tondateien aus; das
@@ -445,7 +449,9 @@ Diktate, Fälle und der Schlüssel für ein Sprachmodell-Konto. Updates fassen P
 Für Gespräche (Anamnese, Besprechung, Interview). Zwei kleine Modelle arbeiten zusammen, wie in der Pipeline von
 pyannote.audio, aber ohne PyTorch und nur auf der CPU: Das Segmentierungsmodell von pyannote (6 MB, liegt der App
 bei) hört in Fenstern von zehn Sekunden, wer wann spricht, auch wenn die Sprecher ohne Pause wechseln. Für jede
-Stimme entsteht ein Stimmabdruck (WeSpeaker ResNet34, 26 MB); ähnliche Abdrücke werden zu Sprechern gruppiert.
+Stimme entsteht ein Stimmabdruck (WeSpeaker ResNet34, 26 MB). Wie viele Sprecher es sind, entscheidet ein kleines
+statistisches Modell (VBx), das weiß, wie stark die Abdrücke einer einzelnen Stimme schwanken; dieselbe Stimme einmal
+nah am Mikrofon und einmal aus dem Lautsprecher bleibt so ein Sprecher.
 Jedes erkannte Wort bekommt den Sprecher, der zu seinem Zeitpunkt spricht. Der Wechsel kann also mitten in einer
 Äußerung liegen.
 

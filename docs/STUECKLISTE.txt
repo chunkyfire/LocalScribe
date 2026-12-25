@@ -1,4 +1,4 @@
-Stückliste der Modelle und Bibliotheken: LocalScribe 2.5.0
+Stückliste der Modelle und Bibliotheken: LocalScribe 2.6.0
 ============================================================
 Dieselben Angaben maschinenlesbar: LocalScribe.cdx.json (CycloneDX 1.7).
 
@@ -50,6 +50,14 @@ pyannote/segmentation-3.0
   Quelle:     https://huggingface.co/pyannote/segmentation-3.0
   Im Paket:   ja (diktat/segmentierung.onnx)
   SHA-256:    220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079
+
+pyannote/speaker-diarization-community-1 (PLDA)
+  Zweck:      sagt für „Sprecher trennen“, wie stark der Abdruck einer Stimme schwankt (umgerechnet, 0,2 MB)
+  Fassung:    1.0
+  Lizenz:     CC-BY-4.0
+  Quelle:     https://huggingface.co/pyannote/speaker-diarization-community-1
+  Im Paket:   ja (diktat/stimmen.npz)
+  SHA-256:    a10e5a9b3fe81a1231c52942fcb00bc8b85eee8aeeda904030cf638ea5c17004
 
 silero-vad
   Zweck:      erkennt Sprechpausen

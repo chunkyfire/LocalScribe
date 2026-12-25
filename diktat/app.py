@@ -18,7 +18,7 @@ os.environ.setdefault("DO_NOT_TRACK", "1")
 from PySide6 import QtCore, QtGui, QtNetwork, QtWidgets
 from PySide6.QtCore import QTimer, Signal
 
-from . import __version__, config, engine, felder, handy, korrektor, llm, nachlernen, stille, winio, wortschatz
+from . import __version__, config, engine, felder, handy, klang, korrektor, llm, nachlernen, stille, winio, wortschatz
 from .hub import Hub, keys_text
 from .ui import Overlay, Store, Toast, make_icon, make_pixmap, private_mime
 
@@ -33,7 +33,8 @@ class Diktat(QtCore.QObject):
     sig_status = Signal(str)
     sig_download = Signal(float, float)   # geladene Bytes, Gesamtgröße (Modell-Download)
     sig_shield = Signal(float, float, str)  # Namenserkennung: geladene Bytes, Gesamtgröße, "" | "ok" | Fehlertext
-    sig_heard = Signal(str, str)      # gehörter Text, Fehlermeldung (Wörterbuch: Wort einsprechen)
+    sig_heard = Signal(str, str)      # gehörter Text, Fehlermeldung (Stimmtraining)
+    sig_taught = Signal(object)       # Ergebnis von „Wort einsprechen“ (klang.listen) oder eine Fehlermeldung
     sig_result = Signal(object)
     sig_phone = Signal(object)        # Aufnahme vom Telefon (Handy als Mikrofon)
     sig_learned = Signal(int, object, object)   # aus einer Verbesserung gelernt: Nummer des Diktats, gelernt, offen
@@ -235,8 +236,9 @@ class Diktat(QtCore.QObject):
         self.recording = True
         return ""
 
-    def listen_stop(self):
-        """Aufnahme beenden; das Ergebnis kommt über sig_heard."""
+    def listen_stop(self, word=""):
+        """Aufnahme beenden; der gehörte Text kommt über sig_heard. Mit word ist es „Wort einsprechen“: Der Satz wird
+        ausgewertet (klang.listen), das Ergebnis kommt über sig_taught."""
         if not self.recording:
             return
         audio = self.recorder.stop()
@@ -245,10 +247,17 @@ class Diktat(QtCore.QObject):
 
         def work():
             try:
-                self.sig_heard.emit(self.transcriber.transcribe(audio), "")
+                if word:
+                    self.sig_taught.emit(klang.listen(self.transcriber, audio, word))
+                else:
+                    self.sig_heard.emit(self.transcriber.transcribe(audio), "")
             except Exception as e:
                 log.exception("Einsprechen fehlgeschlagen")
-                self.sig_heard.emit("", str(e) or type(e).__name__)
+                error = str(e) or type(e).__name__
+                if word:
+                    self.sig_taught.emit(error)
+                else:
+                    self.sig_heard.emit("", error)
         threading.Thread(target=work, daemon=True).start()
 
     def apply_cfg(self):

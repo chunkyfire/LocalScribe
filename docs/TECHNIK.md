@@ -165,10 +165,12 @@ Gepackt mit PyInstaller zu einem Ordner mit `LocalScribe.exe`; `build.ps1` strei
 | `diktat/app.py` | Ablauf: Tastenkürzel, Aufnahme, Erkennung, Nachbearbeitung, Einfügen |
 | `diktat/engine.py` | Mikrofon, Pausenerkennung, Laden und Aufruf des Sprachmodells, regelbasierte Nachbearbeitung |
 | `diktat/beam.py` | Dekodieren mit mehreren Lesarten und Wortschatz-Bonus |
+| `diktat/klang.py` | Eingesprochene Wörter: Klangvorlagen anlegen und im Diktat wiederfinden |
 | `diktat/wortschatz.py` | Wortschatz dafür: Kernliste, Grundwortschatz, eigene Begriffe, gelernte Fachwörter |
 | `diktat/alltag.py` | Grundwortschatz außerhalb der Medizin-Kernliste (`grundwortschatz.json`, 635 Begriffe): Bonus beim Dekodieren, feste Schreibweise in der Nachbearbeitung |
 | `diktat/fach.py` | Fachbegriffe am Klang reparieren (Lexikon mit 39.600 Begriffen, Wirkstoffendungen) |
 | `diktat/training.py` | Stimmtraining: Übungs- und Prüfsätze je Fachrichtung, Lernen aus vorgelesenen Sätzen und aus Aufnahmen mit Transkript, Wortfehler einer Messung |
+| `werkzeug/einsprechen/` | Kandidaten, Messung und Bau der Wortlisten für die Seite Einsprechen (`diktat/einsprechen.json`) |
 | `werkzeug/lesetexte/` | Quelltexte der Übungssätze je Fachrichtung und `bauen.py`, das sie prüft, ordnet und `diktat/lesetexte.json` schreibt |
 | `diktat/visite.py` | Visite & Übergabe: Fall auswerten lassen (Arztbrief-Entwurf, Sicherheitsnetz, Rückfragen), Ablage der Aufnahmen und Fälle mit Papierkorb. Seit 2.2.0 ist die Übergabe eine Auswahl auf der Seite Aufnahme (`hub.VisitPage._handover`); `visite.adopt` holt beim ersten Start die Fälle der früheren Seite Übergabe aus `visite.sqlite` nach `aufnahme.sqlite` |
 | `diktat/jev.py` | Jev (TypeSafe): je Rahmen ein fester Fragesatz in einer Anfrage, Antworten als Wahrscheinlichkeiten. Notaufnahme: 17 Fragen aus WacheNG (Ersteinschätzung). Station: 17, Intensiv: 19 Fragen (Tages-Check: Lage und „heute prüfen“) |
@@ -212,6 +214,8 @@ Gepackt mit PyInstaller zu einem Ordner mit `LocalScribe.exe`; `build.ps1` strei
    einfache. Abschaltbar mit `"beam": 0`.
 5. **Nachbearbeitung** ohne Sprachmodell (`engine.postprocess`): persönliches Wörterbuch, Basiswörterbuch bekannter
    Fehlschreibungen, feste Schreibweise für den Grundwortschatz (`alltag.correct`), Reparatur am Klang gegen das Fachlexikon (`fach.correct`), diktierte Satzzeichen, Leerzeichen.
+   Eigene Begriffe gelten dabei schon ab vier Buchstaben (Riba wird RIVA). Echte Wörter dieser Länge sind ausgenommen
+   (`kurz` in `fachlexikon.json`): Aus „Akte“ wird nie ein eingetragenes „Akne“, aus „Herz“ nie „Hertz“.
 6. **Optional**: Fachkorrektur oder Umformulieren durch ein Sprachmodell (siehe 8). Ab Werk aus.
 7. **Einfügen** über die Zwischenablage in das aktive oder das gemerkte Zielfenster; die vorherige Zwischenablage
    wird wiederhergestellt, der Eintrag ist vom Windows-Zwischenablageverlauf ausgenommen.
@@ -220,11 +224,15 @@ Gepackt mit PyInstaller zu einem Ordner mit `LocalScribe.exe`; `build.ps1` strei
 Segmentierungsmodell von pyannote (segmentation-3.0 als ONNX, 6 MB, im Programm enthalten): Fenster von zehn
 Sekunden im Abstand von fünf, je Rahmen von 17 ms die Aussage, welche von bis zu drei Stimmen spricht. Jede
 Stimme eines Fensters bekommt je drei Sekunden, die sie allein spricht, einen Stimmabdruck (WeSpeaker ResNet34,
-26 MB); die kurzen Abschnitte fangen Wechsel zwischen ähnlichen Stimmen auf, die die Segmentierung überhört. Am Ende werden die Abdrücke gruppiert (immer die zwei ähnlichsten Gruppen, bis die Ähnlichkeit unter 0,42
-fällt; wer unter drei Sekunden oder zwei Prozent der Redezeit bleibt, zählt nicht als eigener Sprecher) und zu einer Zeitleiste „wer spricht wann“ zusammengesetzt. Die Spracherkennung liefert für jedes Wort den
+26 MB); die kurzen Abschnitte fangen Wechsel zwischen ähnlichen Stimmen auf, die die Segmentierung überhört. Am Ende werden die Abdrücke
+gruppiert: erst grob nach Ähnlichkeit, dann entscheidet VBx (Variationsverfahren mit dem PLDA-Modell aus pyannote
+community-1, `stimmen.npz`, 0,2 MB), wie viele Sprecher es sind. Das Modell weiß, wie stark der Abdruck einer Stimme
+durch Mikrofon, Lautstärke und Raum schwankt. Gruppen, deren Mitten sich auf 0,70 ähneln (Kosinus), gelten als dieselbe Stimme;
+wer unter drei Sekunden oder zwei Prozent der Redezeit bleibt, zählt nicht als eigener Sprecher. Für eine Stunde
+dauert das unter einer Sekunde. Daraus entsteht eine Zeitleiste „wer spricht wann“. Die Spracherkennung liefert für jedes Wort den
 Zeitpunkt; das Wort bekommt den Sprecher der Zeitleiste. So kann der Wechsel mitten in einer Äußerung liegen. Liegt
 ein Wechsel höchstens zwei Wörter neben einem Satzende, rückt er dorthin. Das
-ist der Aufbau von pyannote.audio 3.1, aber ohne PyTorch. Im Speicher liegt nie mehr als ein Fenster Ton.
+ist der Aufbau von pyannote.audio (community-1), aber ohne PyTorch. Im Speicher liegt nie mehr als ein Fenster Ton.
 
 **Grundwortschatz (seit 2.3.1)** (`alltag.py`, `grundwortschatz.json`): 635 von Hand gewählte Begriffe außerhalb der
 Medizin-Kernliste in vier Gruppen: IT und KI (178), Büro und Besprechung (115), Krankenhaus und Verwaltung (157) und
@@ -290,9 +298,30 @@ Nichts davon verändert das Sprachmodell; gelernt wird in Wörterbuch und Wortsc
 | Stimmtraining, Sätze vorlesen | Verhörer: „was die Erkennung schrieb“ → „was dastand“, wenn es ähnlich klingt und kein echtes Wort ist |
 | Stimmtraining, Aufnahme mit Transkript | beides: Verhörer aus dem Vergleich, Fachwörter aus dem Transkript |
 | Stimmtraining, eigene Texte | Fachwörter aus Briefen oder Befunden (docx, odt, txt, rtf, html) |
-| Wörterbuch, Wort einsprechen und Einträge „(am Klang)“ | einzelne Begriffe von Hand |
+| Wörterbuch, Einträge „(am Klang)“ | einzelne Begriffe von Hand |
+| Einsprechen, schwere oder eigene Wörter | Begriff in den Wortschatz, dazu seine Klangvorlage aus dem vorgelesenen Satz |
 | Aus Korrektur lernen | Verhörer aus dem berichtigten letzten Diktat |
 | Verbesserungen im eingefügten Text (seit 2.3.1) | berichtigte Wörter, die ähnlich klingen wie das Erkannte (`learn_edits`): Fehlschreibung ins Wörterbuch, neuer Begriff in den Wortschatz, echtes Wort statt eines anderen als Berichtigung für die Fachkorrektur |
+
+Verhörte Fachbegriffe kommen auf allen Wegen auch in den gelernten Wortschatz (`wortschatz.prefer`): Im Lexikon zu
+stehen reicht nicht, erst dort bekommen sie beim Dekodieren den Bonus.
+
+**Einsprechen** (`klang.py`, Seite `hub.SayPage`): Vorgelesen wird „Das Wort lautet …“, weil ein Wort im Satz klingt wie im Diktat.
+Aufgehoben werden der Ton dieses einen Satzes und die Ausgabe der Hörschicht für das Wort (rund zehn Rahmen zu 80 ms),
+beides unter `training\begriffe` im Profil. Beim Diktat wird jede Vorlage über die Hörschicht der Äußerung geschoben
+(Teilfolgen-DTW, rund 0,1 ms je Vorlage, kein zusätzliches Modell). Passt sie zu mindestens 0,60 und klingt auch das
+Geschriebene ähnlich, tritt das Wort an die Stelle, aber nur, wenn dort nichts Sinnvolles steht: Echte Wörter,
+Zusammensetzungen aus echten Wörtern, Fachbegriffe, Zahlen und Einheiten bleiben immer stehen. Am Klang allein sind
+Hypertonie und Hypotonie kaum zu trennen (Ähnlichkeit 0,81). Ausnahme ist ein Alltagswort, das die Erkennung beim
+Einsprechen genau für dieses Wort geschrieben hat. Gelöscht wird die Aufnahme mit dem Eintrag im Wörterbuch.
+
+Eine Runde hat bis zu 20 Wörter aus der Liste einer Fachrichtung (`diktat/einsprechen.json`) oder bis zu 40 eigene. Je
+Wort gibt es drei Ergebnisse (`klang.outcome`): Es stand schon richtig da; es steht mit Wortschatz und Klangvorlage jetzt
+richtig da; es steht noch nicht richtig da und wird zum Wiederholen angeboten. War der Satz nicht zu verstehen, bleibt
+das Wort einmal stehen. Was erledigt oder übersprungen ist, merkt sich `say_done`; wer das Wort im Wörterbuch löscht,
+bekommt es wieder angeboten. In den Listen steht nur, was die App ab Werk messbar falsch schreibt: Kandidaten in
+`werkzeug/einsprechen/kandidaten.txt`, gemessen mit `messen.py` (fünf künstliche Stimmen), gebaut mit `bauen.py`. Nach
+einem Wechsel des Sprachmodells neu messen.
 
 In den Wortschatz kommen nur einzelne Wörter, die im mitgelieferten Lexikon stehen, höchstens 4.000. Sätze und
 Namen von Patienten können so nicht hineingeraten. Tondateien werden beim Lernen nur gelesen.
@@ -406,7 +435,7 @@ zuletzt `%TEMP%` aus (`config._dir`).
 | `aufnahme.sqlite` | Aufnahmen der Seite Aufnahme: Transkript, Ergebnisse der Prompts und der Übergabe als Text, mit Papierkorb |
 | `visite.sqlite` | bis 2.1.3 die Fälle der Seite Übergabe. 2.2.0 übernimmt sie einmal nach `aufnahme.sqlite`; die Datei bleibt liegen und trägt danach den Vermerk `uebernommen` |
 | `stumm.json` | nur mit „Andere Töne stumm“: welche Programme LocalScribe gerade stumm geschaltet hat, damit das nach einem Absturz wieder aufgehoben wird. Kein Ton, kein Text. |
-| `training\` | vorgelesene Übungssätze des Stimmtrainings als Ton mit Text (`index.jsonl`), Prüfsätze in `pruef\`; nie Diktate |
+| `training\` | vorgelesene Übungssätze des Stimmtrainings als Ton mit Text (`index.jsonl`), Prüfsätze in `pruef\`, die Sätze vom Einsprechen mit ihrer Klangvorlage in `begriffe\`; nie Diktate |
 
 Der Schlüssel für ein Sprachmodell-Konto liegt in der Windows-Anmeldeinformationsverwaltung (`keyring`), nicht in
 einer Datei. Ton aus Diktaten per Taste wird nie auf die Platte geschrieben.
@@ -516,6 +545,7 @@ zufälligen Schlüssel aus dem QR-Code. Ab Werk aus.
 | `update_check` | einmal am Tag von selbst bei GitHub nach einer neueren Fassung fragen | aus |
 | `profile_name`, `profile_label` | gewähltes Profil am Programmordner (leer = das Profil dieses Rechners) und der eigene Name dieses Profils (leer = Name des Windows-Kontos) | leer |
 | `training_keep` | vorgelesene Übungs- und Prüfsätze als Ton aufheben (kein Schalter im Fenster; für eine zentrale Vorgabe) | an (seit 1.6.0) |
+| `say_field`, `say_done` | Einsprechen: gewählte Fachrichtung; Wörter, die schon dran waren | leer |
 | `field`, `training_scores` | Fachrichtung im Stimmtraining; Messungen mit Prüfsätzen (Zeitpunkt, Wortfehler, Trainingsminuten) | leer |
 | `phone` | Handy als Mikrofon | aus |
 | `model_dir` | eigener Ordner mit den Sprachmodellen, zum Beispiel ein Netzlaufwerk | leer |
@@ -589,7 +619,8 @@ Wortfehlerrate nach der Nachbearbeitung, ohne Sprachmodell-Korrektur. Methode, E
 |---|---|
 | Rechenzeit für 45 s Diktat (i7-13700KF, nur Prozessor) | 2,0 s mit Wortschatz, 1,4 s ohne |
 | allererster Start mit Modell-Download (910 MB) | 61 s; jeder weitere Start 2 s |
-| Sprechertrennung | 92,7 % richtig zugeordnete Sprechzeit bei Interviews (Sprecherzahl richtig bei 8 von 10), 81,3 % am Telefon (10 von 12); nicht erkannte Sprache zählt als falsch. Bisheriges Verfahren: 88,6 % (5 von 10) und 75,4 % (8 von 12). Deutsches Gespräch aus zwei ähnlichen Stimmen ohne Pause zwischen den Redebeiträgen: 94 % der Wörter beim richtigen Sprecher, mit 0,15 s Pause 100 % |
+| Sprechertrennung seit 2.6.0, richtig zugeordnete Sprechzeit (nicht erkannte Sprache zählt als falsch) | 93,0 % in 91 englischen Interviews, Sprecherzahl richtig bei 73; 89,5 % in 31 simulierten Notrufen, Sprecherzahl richtig bei allen; 98,1 % in 24 über Lautsprecher und Raum nachgestellten Podcast-Ausschnitten mit zwei Sprechern, Sprecherzahl richtig bei allen. Bis 2.5.0: 92,5 % (70 von 91), 87,0 % (16 von 31), 95,2 % (17 von 24) |
+| Einsprechen, fünf künstliche Stimmen, 4.480 Prüfsätze | 34 % der Listenwörter vorher richtig, 79 % nach dem Einsprechen; 180 Kontrollsätze mit allen 826 Wörtern zugleich 8,6 % vorher, 8,4 % nachher |
 | Arbeitsspeicher im Betrieb | rund 1,4 GB |
 
 Sprachmodell, gemessen am 22.12.2026 (Methode und Einzelwerte in `ERGEBNIS.md`):

@@ -5,9 +5,11 @@ Zwei kleine ONNX-Modelle arbeiten zusammen, wie in der Pipeline von pyannote.aud
      wer wann spricht, auch wenn Sprecher ohne Pause wechseln oder kurz gleichzeitig reden. Sie kennt je Fenster
      bis zu drei Stimmen, weiß aber nicht, wer das über die Fenster hinweg ist.
   2. Stimmabdruck (WeSpeaker ResNet34, CC-BY-4.0, 26 MB; im Komplettpaket, sonst einmalig geladen): Jede Stimme
-     eines Fensters bekommt je drei Sekunden, die sie allein spricht, einen Abdruck. Ähnliche Abdrücke werden über
-     alle Fenster zu Sprechern gruppiert. Die kurzen Abschnitte fangen Wechsel zwischen ähnlichen Stimmen auf, die
-     die Segmentierung überhört.
+     eines Fensters bekommt je drei Sekunden, die sie allein spricht, einen Abdruck. Die kurzen Abschnitte fangen
+     Wechsel zwischen ähnlichen Stimmen auf, die die Segmentierung überhört.
+Wie viele Sprecher es sind, entscheidet danach ein statistisches Modell (VBx, wie in pyannote community-1): Es weiß,
+wie stark der Abdruck einer einzelnen Stimme schwankt (Lautstärke, Mikrofon, Raum) und wie weit verschiedene Stimmen
+auseinanderliegen. Eine Stimme, die einmal nah und einmal aus dem Lautsprecher klingt, bleibt so ein Sprecher.
 Daraus entsteht eine Zeitleiste „wer spricht wann“ in Schritten von 17 ms. Jedes erkannte Wort bekommt den Sprecher,
 der zu seinem Zeitpunkt spricht; der Wechsel kann also mitten in einer Äußerung liegen.
 
@@ -27,14 +29,17 @@ RATE = 16000
 WINDOW, HOP = 10 * RATE, 5 * RATE       # Fenster der Segmentierung und Abstand zwischen zwei Fenstern
 SHIFT, FIELD = 270, 991                 # Schritt und Breite eines Ausgabe-Rahmens der Segmentierung in Samples
 SETS = [(), (0,), (1,), (2,), (0, 1), (0, 2), (1, 2)]     # Klassen der Segmentierung: wer von drei Stimmen spricht
+PLDA = Path(__file__).with_name("stimmen.npz")     # wie Abdrücke schwanken (pyannote community-1, CC-BY-4.0, 0,3 MB)
 PART = int(3.0 * RATE / SHIFT)   # Rahmen je Abschnitt, für den eine Stimme einen eigenen Abdruck bekommt (3 s)
 MIN_VOICE = 0.6          # so viele Sekunden muss eine Stimme im Fenster allein sprechen, damit sie einen Abdruck bekommt
-SAME = 0.42              # ab dieser Ähnlichkeit (Kosinus) gelten zwei Gruppen als derselbe Sprecher
+START = 0.5              # Vorgruppierung: ab dieser mittleren Ähnlichkeit (Kosinus) gehören Abdrücke sicher zusammen
+CLEAR = 1.0              # ab so vielen Sekunden ist ein Abdruck gut genug, um über die Zahl der Sprecher mitzuentscheiden
+FA, FB = 0.1, 0.3        # VBx: Gewicht der Abdrücke und Strenge gegen zusätzliche Sprecher
+TWIN = 0.70              # ab dieser Ähnlichkeit ihrer Mitten sind zwei Gruppen dieselbe Stimme in wechselndem Raum
 SOLO_SECONDS = 3.0       # wer insgesamt kürzer allein spricht, gilt nicht als eigener Sprecher …
 SOLO_SHARE = 0.02        # … und auch nicht, wer weniger als diesen Anteil der gesamten Redezeit hat (sonst werden
                          # aus Rauschen und Lachen in langen Aufnahmen zusätzliche Sprecher)
-MAX_SPEAKERS = 8
-_mel = None
+_mel = _plda = None
 
 
 def _filters(n_fft=512, n_mels=80, low=20.0, high=8000.0):
@@ -63,10 +68,85 @@ def fbank(audio: np.ndarray) -> np.ndarray:
     frames = frames - frames.mean(axis=1, keepdims=True)
     frames = np.concatenate([frames[:, :1], frames[:, 1:] - 0.97 * frames[:, :-1]], axis=1)
     frames[:, 0] = frames[:, 0] * (1 - 0.97)
-    frames = frames * (np.hanning(400) ** 0.85).astype(np.float32)
+    frames = frames * np.hamming(400).astype(np.float32)      # so ist das Stimmmodell trainiert
     power = np.abs(np.fft.rfft(frames, 512, axis=1)) ** 2
     feats = np.log(np.maximum(power @ _mel.T, 1.1920929e-07)).astype(np.float32)
     return feats - feats.mean(axis=0, keepdims=True)
+
+
+def _unit(x):
+    return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-9)
+
+
+def _features(prints):
+    """Abdrücke in den Raum des statistischen Modells drehen. Gibt (Werte, Streuung zwischen Sprechern) zurück."""
+    global _plda
+    if _plda is None:
+        with np.load(PLDA) as z:
+            _plda = {k: z[k].astype(np.float64) for k in z.files}
+    p = _plda
+    x = np.sqrt(p["lda"].shape[0]) * _unit(prints - p["mean1"])
+    x = np.sqrt(p["lda"].shape[1]) * _unit(x @ p["lda"] - p["mean2"])
+    return (x - p["mu"]) @ p["turn"], p["between"]
+
+
+def _linkage(X, same):
+    """Vorgruppierung: die jeweils ähnlichsten Gruppen vereinen (mittlere Ähnlichkeit aller Paare), solange sie über
+    same liegt. Als Kette nächster Nachbarn, damit auch eine Aufnahme von Stunden in einem Augenblick fertig ist."""
+    n = len(X)
+    sim = X @ X.T
+    np.fill_diagonal(sim, -np.inf)
+    size, group = np.ones(n), np.arange(n)
+    alive, chain = np.ones(n, bool), []
+    while True:
+        if not chain:
+            left = np.flatnonzero(alive)
+            if not len(left):
+                return np.unique(group, return_inverse=True)[1]
+            chain = [int(left[0])]
+        a = chain[-1]
+        b = int(sim[a].argmax())
+        if len(chain) > 1 and sim[a, chain[-2]] >= sim[a, b]:
+            b = chain[-2]
+        if sim[a, b] < same:                # keiner ist ähnlich genug: diese Gruppe ist fertig
+            alive[a] = False
+            sim[a, :] = sim[:, a] = -np.inf
+            chain.pop()
+        elif len(chain) > 1 and b == chain[-2]:
+            row = (size[a] * sim[a] + size[b] * sim[b]) / (size[a] + size[b])
+            row[[a, b]] = -np.inf
+            sim[b, :] = sim[:, b] = row
+            sim[a, :] = sim[:, a] = -np.inf
+            size[b] += size[a]
+            alive[a] = False
+            group[group == a] = b
+            chain = chain[:-2]
+        else:
+            chain.append(b)
+
+
+def _vbx(x, between, start, rounds=20):
+    """Variationsverfahren nach Landini u. a. (VBx): beginnt mit den Gruppen aus start und lässt die weg, die sich mit
+    der üblichen Schwankung einer Stimme erklären lassen. Gibt (Zugehörigkeit [Abdruck, Sprecher], Anteile) zurück."""
+    k = int(start.max()) + 1
+    gamma = np.exp(7.0 * np.eye(k)[start])
+    gamma /= gamma.sum(axis=1, keepdims=True)
+    share, last = np.full(k, 1.0 / k), -np.inf
+    rho = x * np.sqrt(between)
+    norm = -0.5 * ((x ** 2).sum(axis=1) + x.shape[1] * np.log(2 * np.pi))
+    for _ in range(rounds):
+        inv = 1.0 / (1.0 + FA / FB * gamma.sum(axis=0)[:, None] * between)
+        alpha = FA / FB * inv * (gamma.T @ rho)
+        logp = FA * (rho @ alpha.T - 0.5 * (inv + alpha ** 2) @ between + norm[:, None]) + np.log(share + 1e-8)
+        top = logp.max(axis=1, keepdims=True)
+        total = top[:, 0] + np.log(np.exp(logp - top).sum(axis=1))
+        gamma = np.exp(logp - total[:, None])
+        share = gamma.sum(axis=0) / gamma.sum()
+        bound = total.sum() + FB * 0.5 * (np.log(inv) - inv - alpha ** 2 + 1).sum()
+        if bound - last < 1e-4:
+            break
+        last = bound
+    return gamma, share
 
 
 def ready() -> bool:
@@ -104,8 +184,7 @@ class Turns:
 
     def _print(self, audio):
         feats = fbank(audio[: 20 * RATE])[None]
-        out = self.voice.run(None, {self.voice.get_inputs()[0].name: feats})[0][0]
-        return out / (np.linalg.norm(out) + 1e-9)
+        return self.voice.run(None, {self.voice.get_inputs()[0].name: feats})[0][0]
 
     def _window(self, x, offset):
         cls = self.seg.run(None, {self.seg.get_inputs()[0].name: x[None, None, :]})[0][0].argmax(axis=1)
@@ -142,32 +221,31 @@ class Turns:
             self.start += HOP
 
     def _groups(self):
-        """Abdrücke zu Sprechern gruppieren: immer die zwei ähnlichsten Gruppen vereinen (mittlere Ähnlichkeit aller
-        Paare), bis keine zwei mehr ähnlich genug sind. Gibt je Abdruck die Nummer seiner Gruppe ab 0 zurück."""
-        X = np.stack(self.prints)
-        n = len(X)
-        raw = X @ X.T
-        sim = raw.copy()
-        np.fill_diagonal(sim, -np.inf)
-        size, group = np.ones(n), np.arange(n)
-        while True:
-            a, b = divmod(int(sim.argmax()), n)
-            if not np.isfinite(sim[a, b]) or (sim[a, b] < SAME and len(set(group.tolist())) <= MAX_SPEAKERS):
+        """Abdrücke zu Sprechern gruppieren. Gibt je Abdruck die Nummer seines Sprechers ab 0 zurück."""
+        raw, secs = np.stack(self.prints).astype(np.float64), np.array(self.seconds)
+        X = _unit(raw)
+        clear = secs >= CLEAR
+        if clear.sum() < 2:
+            clear[:] = True
+        gamma, share = _vbx(*_features(raw[clear]), _linkage(X[clear], START))
+        weight = gamma[:, share > 1e-7]
+        while True:                       # zwei Mitten, die fast gleich klingen, sind eine Stimme in wechselndem Raum
+            centers = _unit(weight.T @ raw[clear])
+            close = np.triu(centers @ centers.T, 1)
+            a, b = divmod(int(close.argmax()), len(centers))
+            if close[a, b] < TWIN:
                 break
-            sim[a, :] = (size[a] * sim[a, :] + size[b] * sim[b, :]) / (size[a] + size[b])
-            sim[:, a] = sim[a, :]
-            sim[a, a] = -np.inf
-            sim[b, :] = sim[:, b] = -np.inf
-            size[a] += size[b]
-            group[group == b] = a
-        secs, ids = np.array(self.seconds), sorted(set(group.tolist()))
+            weight[:, a] += weight[:, b]
+            weight = np.delete(weight, b, axis=1)
+        group = (X @ centers.T).argmax(axis=1)
+        ids = np.unique(group)
         need = max(SOLO_SECONDS, SOLO_SHARE * secs.sum())
-        big = [c for c in ids if secs[group == c].sum() >= need] or [max(ids, key=lambda c: secs[group == c].sum())]
-        for c in ids:                     # wer kaum spricht, gilt nicht als eigener Sprecher: zur ähnlichsten Gruppe
+        spoken = {c: secs[group == c].sum() for c in ids}
+        big = [c for c in ids if spoken[c] >= need] or [max(ids, key=spoken.get)]
+        for c in ids:                     # wer kaum spricht, gilt nicht als eigener Sprecher: zum ähnlichsten
             if c not in big:
-                group[group == c] = max(big, key=lambda h: raw[np.ix_(group == c, group == h)].mean())
-        number = {c: i for i, c in enumerate(sorted(set(group.tolist())))}
-        return np.array([number[c] for c in group])
+                group[group == c] = max(big, key=lambda h: centers[c] @ centers[h])
+        return np.unique(group, return_inverse=True)[1]
 
     def finish(self):
         if len(self.buf) > 0.5 * RATE or not self.windows:

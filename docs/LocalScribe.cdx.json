@@ -2,14 +2,14 @@
  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
  "bomFormat": "CycloneDX",
  "specVersion": "1.7",
- "serialNumber": "urn:uuid:a0e0a4d0-f981-ec5d-0199-826bdbf74b0c",
+ "serialNumber": "urn:uuid:5ea091f0-4ef7-2df6-a7e6-d89fa7e9bfc7",
  "version": 1,
  "metadata": {
   "component": {
    "type": "application",
    "bom-ref": "localscribe",
    "name": "LocalScribe",
-   "version": "2.5.0",
+   "version": "2.6.0",
    "licenses": [
     {
      "license": {
@@ -324,6 +324,54 @@
     {
      "alg": "SHA-256",
      "content": "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "modell:sprechergruppen",
+   "name": "pyannote/speaker-diarization-community-1 (PLDA)",
+   "version": "1.0",
+   "description": "sagt für „Sprecher trennen“, wie stark der Abdruck einer Stimme schwankt (umgerechnet, 0,2 MB)",
+   "modelCard": {
+    "modelParameters": {
+     "task": "speaker-verification"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "auf dem Rechner"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "ja: Datei im Paket, SHA-256"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "ja (diktat/stimmen.npz)"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "CC-BY-4.0"
+     }
+    }
+   ],
+   "supplier": {
+    "name": "pyannote"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://huggingface.co/pyannote/speaker-diarization-community-1"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a10e5a9b3fe81a1231c52942fcb00bc8b85eee8aeeda904030cf638ea5c17004"
     }
    ]
   },
@@ -918,6 +966,7 @@
     "modell:namenserkennung",
     "modell:stimmabdruck",
     "modell:sprechersegmente",
+    "modell:sprechergruppen",
     "modell:sprechpausen",
     "sprachmodell:api.noirdoc.de/gemini-3.1-flash-lite",
     "sprachmodell:api.noirdoc.de/gemini-3.8-flash",

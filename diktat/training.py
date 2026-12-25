@@ -164,7 +164,7 @@ def _real(word: str) -> bool:
     """Gibt es das Wort (Alltagswort, Fachbegriff, geschütztes Wort)?"""
     low = word.lower()
     terms, protected = fach.load()[0], fach.load()[1]
-    return len(low) < 4 or low in terms or low in protected or low in fach.near()[0]
+    return len(low) < 4 or low in terms or low in protected or low in fach.short() or low in fach.near()[0]
 
 
 def learn(expected: str, heard: str):
@@ -265,13 +265,14 @@ def from_recording(transcriber, cfg: dict, audio_path, text: str):
     heard = engine.postprocess(transcriber.transcribe(audio), {
         "dictionary": {}, "trailing_space": False, "base_dictionary": cfg.get("base_dictionary", True),
         "model_choice": cfg.get("model_choice", "de")})
-    read, learned, _ = learn(text, heard)
+    read, learned, open_ = learn(text, heard)
     if not read:
         return False, [], 0
     data = dict(cfg.get("dictionary") or {})
     new = [(w, r) for w, r in dict(learned).items() if data.get(w) != r]
     data.update(new)
     cfg["dictionary"] = data
+    wortschatz.prefer(cfg, [r for _, r in learned + open_])
     words = wortschatz.grow(dict(cfg, learn_terms=True, learned=cfg.setdefault("learned", [])), text)
     return True, new, words
 
@@ -287,13 +288,14 @@ def store(test: bool = False) -> Path:
     return config.voice_dir() / TESTS if test else config.voice_dir()
 
 
-def keep(audio, text: str, rate: int = 16000, test: bool = False) -> Path:
-    """Eine vorgelesene Aufnahme mit ihrem Satz ablegen (WAV, 16 kHz) und im Verzeichnis index.jsonl vermerken."""
+def keep(audio, text: str, rate: int = 16000, test: bool = False, folder=None, extra=None) -> Path:
+    """Eine vorgelesene Aufnahme mit ihrem Satz ablegen (WAV, 16 kHz) und im Verzeichnis index.jsonl vermerken.
+    folder: anderer Ordner (eingesprochene Wörter, klang.py), extra: weitere Angaben fürs Verzeichnis."""
     import time
     import wave
 
     import numpy as np
-    folder = store(test)
+    folder = Path(folder) if folder is not None else store(test)
     folder.mkdir(parents=True, exist_ok=True)
     stem, n = time.strftime("%Y%m%d-%H%M%S"), 1
     path = folder / f"{stem}.wav"
@@ -307,7 +309,8 @@ def keep(audio, text: str, rate: int = 16000, test: bool = False) -> Path:
         w.setframerate(rate)
         w.writeframes(data.tobytes())
     with open(folder / "index.jsonl", "a", encoding="utf-8") as f:
-        f.write(json.dumps({"audio": path.name, "text": text, "sec": round(len(data) / rate, 2)}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"audio": path.name, "text": text, "sec": round(len(data) / rate, 2), **(extra or {})},
+                           ensure_ascii=False) + "\n")
     return path
 
 
@@ -325,11 +328,13 @@ def kept(test: bool = False):
 
 
 def clear() -> int:
-    """Alle aufgehobenen Aufnahmen löschen, auch die Prüfsätze. Gibt die Zahl der gelöschten Dateien zurück."""
+    """Alle aufgehobenen Aufnahmen löschen, auch die Prüfsätze und die eingesprochenen Wörter. Gibt die Zahl der
+    gelöschten Aufnahmen zurück."""
+    from . import klang
     n = 0
-    for folder in (store(True), store()):
+    for folder in (store(True), klang.store(), store()):
         if folder.is_dir():
-            for path in list(folder.glob("*.wav")) + [folder / "index.jsonl"]:
+            for path in list(folder.glob("*.wav")) + list(folder.glob("*.npy")) + [folder / "index.jsonl"]:
                 try:
                     path.unlink()
                     n += path.suffix == ".wav"

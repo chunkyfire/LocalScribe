@@ -252,12 +252,21 @@ def load():
             for t in raw.get("kern", []):
                 keys[key(t.lower())] = t
             _kern.update(raw.get("kern", []))
+            _short.update(raw.get("kurz", []))
             from . import alltag
             protected |= alltag.words()         # Begriffe des Grundwortschatzes: keine Klangsuche darüber
         except Exception:
             log.exception("Fachlexikon nicht lesbar")
         _data = (terms, protected, keys, eszett)
     return _data
+
+
+_short = set()          # echte Wörter mit vier Buchstaben: „eine“ wird nie zum eigenen Begriff „Akne“
+
+
+def short() -> set:
+    load()
+    return _short
 
 
 _own = (None, {}, set())
@@ -295,7 +304,7 @@ def correct(text: str, fuzzy: bool = True, vocabulary=None, far: bool = True, re
             return cased(word, eszett[low])     # das Modell schreibt gelegentlich ss für ß
         if low in own_low:
             return own_low[low]                 # eigener Begriff: immer in der hinterlegten Schreibweise
-        if own_keys and len(low) >= 4 and low not in terms and low not in protected:
+        if own_keys and len(low) >= 4 and low not in terms and low not in protected and low not in _short:
             # eigene Begriffe haben Vorrang und gelten schon ab vier Buchstaben (Riba -> RIVA)
             mine = {own_keys[k] for k in alternates(low) if k in own_keys}
             if len(mine) == 1:

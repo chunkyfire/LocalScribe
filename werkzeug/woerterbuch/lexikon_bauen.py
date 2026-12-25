@@ -4,19 +4,38 @@
 
 Geschützt ist jedes bekannte Wort (Worthäufigkeitslisten deutsch und englisch, Hunspell-Stämme), dessen
 Lautschlüssel mit dem eines Fachbegriffs zusammenfällt: „Lied“ wird nie zu „Lid“.
+Dazu alle echten Wörter mit vier Buchstaben (kurz): Eigene Begriffe gelten schon ab dieser Länge, und ohne diesen Schutz
+würde aus „eine“ ein eingetragenes „Akne“ und aus „Herz“ nach einer Berichtigung überall „Hertz“. Nur diesen Teil neu
+bauen: python lexikon_bauen.py kurz <de index>
 """
 import json
 import pathlib
 import re
 import sys
 
-from wordfreq import iter_wordlist
+from wordfreq import iter_wordlist, zipf_frequency
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 import types
 sys.modules.setdefault("sounddevice", types.ModuleType("sounddevice"))
 from diktat import fach
+
+
+def short(hun) -> set:
+    """Echte Wörter mit vier Buchstaben: in der Rechtschreibprüfung oder häufig genug, um keins zu übersehen."""
+    return {w for w in iter_wordlist("de", "best") if len(w) == 4 and w.isalpha()
+            and (hun.lookup(w) or hun.lookup(w.capitalize()) or zipf_frequency(w, "de") >= 2.5)}
+
+
+if sys.argv[1] == "kurz":
+    from spylls.hunspell import Dictionary
+    path = ROOT / "diktat" / "fachlexikon.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["kurz"] = sorted(short(Dictionary.from_files(sys.argv[2])) - {t.lower() for t in data["begriffe"]})
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(len(data["kurz"]), "echte Wörter mit vier Buchstaben")
+    sys.exit()
 
 work = pathlib.Path(sys.argv[1])
 WORD = re.compile(r"^[A-Za-zÄÖÜäöüß]{6,40}$")
@@ -72,5 +91,6 @@ import gzip
 with gzip.open(ROOT / "diktat" / "bekannt.txt.gz", "wt", encoding="utf-8") as f:
     f.write("\n".join(sorted(w for w in known if len(w) >= 5)))
 kern = [t for t in (pathlib.Path(__file__).with_name("kern.txt")).read_text(encoding="utf-8").split() if t.lower() in terms]
-out.write_text(json.dumps({"begriffe": [terms[low] for low in sorted(terms, key=lambda x: (-count[x], x))], "eszett": eszett, "kern": kern, "geschuetzt": protected}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+out.write_text(json.dumps({"begriffe": [terms[low] for low in sorted(terms, key=lambda x: (-count[x], x))], "eszett": eszett, "kern": kern, "geschuetzt": protected,
+                           "kurz": sorted(short(hun) - set(terms))}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 print(len(eszett), "ß-Wörter,", len(terms), "Begriffe,", len(protected), "geschützte Wörter,", out.stat().st_size // 1024, "KB")

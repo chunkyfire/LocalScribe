@@ -1,3 +1,23 @@
+## LocalScribe 2.6.0
+
+- **Neu: Einsprechen.** Unter Wortschatz gibt es einen eigenen Reiter für schwere Wörter. Fachrichtung wählen, Knopf oder
+  Leertaste halten, den angezeigten Satz vorlesen („Das Wort lautet Rocuronium“): 20 Wörter in etwa zwei Minuten. Was die App
+  schon kann, hakt sie ab; das andere bevorzugt sie ab dann und erkennt es an deiner Aussprache wieder. Zur Auswahl stehen 23
+  Listen von Notfallmedizin bis Pflege und Verwaltung, und in ihnen nur Wörter, die die App ab Werk messbar falsch schreibt.
+  Eigene Wörter wie Namen, Stationen oder Präparate gehen genauso. Gemessen mit fünf künstlichen Stimmen: Von den Wörtern einer
+  Liste stehen vorher 34 % richtig im Text, nach dem Einsprechen 79 %. Echte Wörter, Zahlen und Einheiten bleiben immer stehen.
+  Das bisherige „Wort einsprechen“ auf der Seite Wörterbuch geht darin auf.
+- **Sprecher trennen genauer.** Dieselbe Stimme wird nicht mehr zu zwei Sprechern, wenn sich ihr Klang ändert, etwa
+  einmal nah am Mikrofon und einmal aus dem Lautsprecher. In langen Aufnahmen konnten umgekehrt zwei Stimmen zu einer
+  verschmelzen; auch das ist behoben. Gemessen an einem Podcast mit zwei Sprechern, über Lautsprecher und Raum
+  nachgestellt: bisher 17 von 24 Aufnahmen mit der richtigen Zahl der Sprecher, jetzt 24 von 24. Langsamer wird dadurch
+  nichts.
+- **Berichtigte Fachwörter werden bevorzugt.** Verbesserst du ein verhörtes Fachwort im Text oder im Stimmtraining,
+  achtet schon die Erkennung ab dann darauf.
+- **Kurze Wörter bleiben, wie sie sind.** Standen eigene Begriffe wie „Akne“ oder „RIVA“ im Wortschatz, konnte daraus im
+  Diktat ein falsches „Akne“ für „Akte“ oder „RIVA“ für „Riga“ werden, und eine Berichtigung von „Herz“ zu „Hertz“ galt
+  danach überall. Echte Wörter mit vier Buchstaben sind jetzt geschützt.
+
 ## LocalScribe 2.5.0
 
 - **Besprechungen am Rechner mitschreiben.** Die Seite Aufnahme nimmt jetzt auch auf, was der PC abspielt: In einer

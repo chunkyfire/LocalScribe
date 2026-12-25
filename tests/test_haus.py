@@ -139,6 +139,7 @@ class Ctl:
         def connect(self, f):
             pass
     sig_heard = _S()
+    sig_taught = _S()
 
     def __init__(self):
         self.cfg = config.load()
@@ -189,7 +190,7 @@ def shut(hub):
 
 
 def notes(hub):
-    words, voice, bricks = hub.pages[2][1].pages
+    words, say, voice, bricks = hub.pages[2][1].pages
     return [getattr(p, "house_note", None) for p in (words, bricks)]
 
 

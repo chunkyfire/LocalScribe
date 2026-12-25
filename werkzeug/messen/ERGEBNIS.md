@@ -801,3 +801,97 @@ Messung, 10 und 60 Minuten, Gemini 4 Hydrogen mit wenig Nachdenken: 12 von 12 L�
 
 Mit der festen Wartezeit wären bei 60 Minuten Glätten, Visite, Arztbrief und Pflegebericht gescheitert. Protokoll und
 Übergabe fassen zusammen; die Übergabe ist für einen Fall gedacht, nicht für eine Stunde Visite.
+
+## Sprechertrennung: dieselbe Stimme als zwei Sprecher (25.12.2026)
+
+Anlass: In einer Aufnahme mit zwei Personen erschien eine davon als zwei Sprecher. Nachgestellt an vier Folgen eines
+deutschen Podcasts mit zwei Sprechern (zusammen 3,7 Stunden) und an je zwei Ausschnitten daraus, die künstlich über einen
+Lautsprecher im Raum laufen: nur Raumklang, Ton des PCs plus Raum, Ton des PCs plus Raum mit wechselndem Anteil.
+
+Zwei Ursachen, beide in der Gruppierung, nicht in den Modellen:
+
+1. Eine feste Schwelle für die Ähnlichkeit. Schwankt der Klang einer Stimme (Mikrofon, Raum, Lautstärke), fällt sie
+   unter die Schwelle und wird geteilt.
+2. In langen Aufnahmen bleiben viele kleine Gruppen übrig (Lachen, Räuspern, Musik). Waren es mehr als acht, vereinte
+   die App weiter, und zwar zuerst die beiden echten Sprecher, weil die einander ähnlicher sind als dem Lachen. So
+   wurde eine Folge von 53 Minuten zu einem einzigen Sprecher.
+
+Neu: Nach einer groben Vorgruppierung entscheidet VBx mit dem PLDA-Modell aus pyannote community-1, wie viele Sprecher es
+sind; Gruppen mit fast gleicher Mitte (0,70) gelten als dieselbe Stimme. Die beiden Modelle bleiben dieselben, dazu kommen
+0,2 MB. Die Filterbank nutzt jetzt das Hamming-Fenster, mit dem das Stimmmodell trainiert ist.
+
+| Aufnahmen | bisher: Zahl der Sprecher richtig | neu | bisher: Sprechzeit richtig zugeordnet | neu |
+|---|---|---|---|---|
+| Podcast, 4 ganze Folgen (51 bis 64 min) | 3 von 4 | 4 von 4 | 71 bis 100 % | 98 bis 100 % |
+| Podcast über Lautsprecher und Raum, 24 Aufnahmen zu 6 min | 17 von 24 | 24 von 24 | 95,2 % | 98,1 % |
+| Simulierte Notrufe, französisch, 31 Gespräche (Simsamu) | 16 von 31 | 31 von 31 | 87,0 % | 89,5 % |
+| VoxConverse, englisch, 91 Aufnahmen mit 1 bis 7 Sprechern | 70 von 91 | 73 von 91 | 92,5 % | 93,0 % |
+
+Das Gruppieren einer Stunde Ton dauert auf einem i7-13700KF 0,2 bis 0,3 s statt 1,4 bis 4,5 s; der Rest der Rechenzeit ist
+gleich. Bei Simsamu und VoxConverse zählt Sprache, die niemandem zugeordnet wurde, als falsch. Die Schwellen sind am
+Podcast, an Simsamu und an den ersten 31 Aufnahmen von VoxConverse gewählt, die Werte dort also eher günstig; an den
+übrigen 60 Interviews sind alt und neu fast gleich (Zahl richtig 47 und 48). Der Gewinn liegt bei Gesprächen zu zweit,
+bei wechselndem Raumklang und bei langen Aufnahmen. Der Raum ist gerechnet, kein echter. Nicht gemessen: echte deutsche
+Gespräche mit mehr als zwei Personen.
+
+## Wort einsprechen: was es bringt und was nicht (25.12.2026)
+
+Versuch 1: 90 schwere Fachwörter, die die App ab Werk nicht kann und die nicht in der Kernliste stehen, fünf freie
+künstliche Stimmen, je Wort zwei Prüfsätze (900 Sätze). Eingesprochen wurde jedes Wort einmal, alle 90 zugleich.
+Dazu 300 Kontrollsätze ohne diese Wörter.
+
+| | Begriff richtig | Wortfehler | Kontrollsätze, Wortfehler |
+|---|---|---|---|
+| ohne Einsprechen | 34 % | 21,8 % | |
+| Einsprechen bis 2.5.0 (nur eine Ersetzung im Wörterbuch) | 37 % | 21,2 % | |
+| Wort im Wortschatz (Bonus beim Dekodieren) | 65 % | 16,3 % | 5,8 % |
+| Wortschatz und Klangvorlage (so eingebaut) | 79 % | 12,6 % | 5,8 %, kein Satz verändert |
+
+Der Fehler bis 2.5.0: Das Wort kam nicht in den Wortschatz, obwohl gerade das am meisten hilft.
+
+Klangvorlage heißt: die Ausgabe der Hörschicht für das eingesprochene Wort, im Diktat gesucht mit Teilfolgen-DTW. Im Satz
+gesprochen („Das Wort lautet …“) steht das richtige unter 90 Wörtern in 99 % der Sätze auf Platz 1, allein gesprochen in
+88 %. Ein höherer Bonus je Wort, an der eigenen Aufnahme geeicht, brachte daneben wenig (69 %), mehrere Lesarten der
+Aufnahme als Ersetzungen auch (70 %).
+
+Versuch 2, echte Stimmen: die neun Corti-Diktate; Vorlage ist die erste Nennung eines Fachbegriffs, geprüft werden die
+späteren (137 Begriffe, 315 Nennungen).
+
+| | Nennungen richtig | Wortfehler |
+|---|---|---|
+| ab Werk | 67 % | 16,1 % |
+| Begriffe im Wortschatz | 80 % | 15,2 % |
+| dazu Klangvorlagen | 81 % | 15,1 % |
+
+Lesart: An echten Stimmen trägt der Wortschatz fast den ganzen Gewinn; die Vorlage rettet einzelne Trümmer („Dysphne“ zu
+Dyspnoe, „Herzendeffizienz“ zu Herzinsuffizienz). Ohne Sperre wäre sie gefährlich: Die Vorlage von Hypertonie passt auf ein
+gesprochenes Hypotonie zu 0,81, und die Wortfehlerrate stieg auf 16,0 bis 16,5 %. Deshalb ersetzt sie nie, was schon Sinn
+ergibt. Nicht gemessen: eine echte Stimme, die Wörter wirklich in der App einspricht.
+
+## Einsprechen in Runden: die Wortlisten und was eine Runde bringt (25.12.2026)
+
+Die Listen (`diktat/einsprechen.json`, 23 Fachrichtungen, 826 verschiedene Wörter) stammen nicht aus dem Kopf: Rund 1.500
+Kandidaten je einmal von fünf künstlichen Stimmen gesprochen; hinein kam, was die App ab Werk bei mindestens zwei von fünf
+falsch schrieb, höchstens 40 je Liste, die schwersten zuerst. Skripte: `werkzeug/einsprechen`.
+
+Geprüft mit denselben Stimmen an neuen Sätzen: jedes Wort jeder Liste vor und nach dem Einsprechen, 4.480 Prüfsätze.
+
+| Stimme | vorher richtig | nach dem Einsprechen |
+|---|---|---|
+| 1 | 37 % | 82 % |
+| 2 | 33 % | 82 % |
+| 3 | 45 % | 90 % |
+| 4 | 13 % | 52 % |
+| 5 | 42 % | 88 % |
+| alle | 34 % | 79 % |
+
+Alle 826 Wörter zugleich eingesprochen, dazu 180 Kontrollsätze (zwei Stimmen): 6 Sätze anders, davon 5 besser und einer
+gleich falsch (ein Trümmerwort durch ein anderes ersetzt); Wortfehler 8,6 auf 8,4 %. Rechenzeit je Satz 0,34 auf 0,46 s.
+Mit 20 Wörtern ist beim Diktat kein Unterschied messbar, das Neuladen des Wortschatzes danach kostet 0,09 s.
+
+Dabei gefunden und behoben: Die Liste echter Wörter begann bei fünf Buchstaben. Mit vielen eigenen Begriffen wurde aus
+„eine“ und „Akte“ deshalb „Akne“, aus „Riga“ „RIVA“; nach einer Berichtigung wurde aus jedem „Herz“ „Hertz“. Vor der
+Korrektur waren es 26 geänderte Kontrollsätze und 9,5 % Wortfehler. Jetzt sind 4.467 Wörter mit vier Buchstaben geschützt.
+
+Lesart: Die Zahlen überschätzen den Gewinn, weil dieselben künstlichen Stimmen die Wörter ausgesucht haben. An echten
+Diktaten brachte derselbe Weg 67 auf 81 % (Abschnitt davor). Nicht gemessen: eine echte Stimme in der App.

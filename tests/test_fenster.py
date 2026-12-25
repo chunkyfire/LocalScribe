@@ -40,6 +40,7 @@ class Ctl:
         def connect(self, f):
             pass
     sig_heard = _S()
+    sig_taught = _S()
 
     def __init__(self):
         self.cfg = copy.deepcopy(config.DEFAULTS)
@@ -824,6 +825,97 @@ W.edits.setChecked(False)
 check("Wörterbuch: Abgeschaltet ist das Lernen aus Verbesserungen aus", ctl.cfg["learn_edits"] is False)
 W.edits.setChecked(True)
 ctl.cfg["dictionary"], ctl.cfg["vocabulary"] = {}, []
+# Wortschatz, Einsprechen: eine Runde schwere Wörter
+import numpy as np
+from diktat import klang
+
+T = hub.pages[2][1]
+T.show_tab(1)
+P = T.pages[1]
+settle()
+said, mic = [], [""]
+ctl.listen_start = lambda who=None: setattr(ctl, "listener", who) or mic[0]
+ctl.listen_stop = lambda word="": said.append(word)
+before = {k: copy.deepcopy(ctl.cfg.get(k)) for k in ("vocabulary", "dictionary", "say_done", "say_field")}
+
+
+def speak(heard="", right=False, now=None, template=True):
+    """Knopf halten, vorlesen, loslassen, Ergebnis abwarten."""
+    P.speak.pressed.emit()
+    P.speak.released.emit()
+    word = said[-1]
+    P._taught({"heard": word if right else heard, "raw": heard, "right": right, "now": word if now is None else now,
+               "template": np.ones((8, 4), np.float32) if template else None, "audio": np.zeros(16000, np.float32)})
+    settle()
+    return word
+
+
+check("Einsprechen: eigener Reiter, im Wörterbuch gibt es dafür keine zweite Stelle",
+      T.names == ["Wörterbuch", "Einsprechen", "Stimmtraining", "Textbausteine"] and not hasattr(T.pages[0], "speak"), T.names)
+check("Einsprechen: beginnt mit 20 Wörtern der Fachrichtung", P.topic.currentText() == "Notfallmedizin" and len(P.items) == 20
+      and P.items == klang.lists()["Notfallmedizin"][:20] and P.count.text().startswith("1 von 20"), (P.topic.currentText(), P.count.text()))
+check("Einsprechen: Der Knopf hat den Fokus, so hält ihn die Leertaste", hub.focusWidget() is P.speak, hub.focusWidget())
+first = speak("Kauder Welsch")
+check("Einsprechen: Neues Wort gelernt, abgehakt, im Wortschatz, das nächste steht da",
+      P.states[0] == "new" and P.pos == 1 and first in ctl.cfg["vocabulary"] and first.lower() in ctl.cfg["say_done"] and P.big.word == P.items[1])
+speak(right=True)
+check("Einsprechen: Konnte die App schon", P.states[1] == "known" and P.pos == 2)
+third = speak("", template=False)
+check("Einsprechen: Nichts verstanden, dasselbe Wort noch einmal mit Hinweis", P.pos == 2 and not P.note.isHidden() and third not in ctl.cfg["vocabulary"])
+speak("Kauder Welsch", now="Kauderwelsch")
+check("Einsprechen: Klappt es noch nicht, bleibt das Wort offen und wird nicht abgehakt",
+      P.states[2] == "open" and P.pos == 3 and third.lower() not in ctl.cfg["say_done"] and P.note.isHidden())
+mic[0] = "Mikrofon nicht verfügbar: nichts da"
+n = len(said)
+P.speak.pressed.emit()
+P.speak.released.emit()
+check("Einsprechen: Ohne Mikrofon steht der Grund da, die Runde bleibt stehen", P.pos == 3 and len(said) == n and P.note.text() == mic[0])
+mic[0] = ""
+P._skip()
+check("Einsprechen: Übersprungenes kommt nicht noch einmal", P.states[3] == "skip" and P.items[3].lower() in ctl.cfg["say_done"]
+      and P.items[3] not in ctl.cfg["vocabulary"])
+while "" in P.states:
+    speak(right=True)
+settle()
+check("Einsprechen: Ergebnis mit den drei Zahlen", P.result.isVisible() and not P.big.isVisible()
+      and [P.numbers[k].text() for k in ("new", "known", "open")] == ["1", "17", "1"] and P.again.isVisible(), [w.text() for w in P.numbers.values()])
+P.again.click()
+check("Einsprechen: Unsichere wiederholen", P.items == [third] and P.count.text().startswith("1 von 1"), P.items)
+speak(right=True)
+P.go.click()
+check("Einsprechen: Die nächsten Wörter, ohne die erledigten", P.items == [w for w in klang.lists()["Notfallmedizin"] if w.lower() not in ctl.cfg["say_done"]][:20]
+      and first not in P.items)
+P.own.setText(" Station Morgenrot, Musterstadtmab;  musterstadtmab, X ")
+P._own()
+check("Einsprechen: Eigene Wörter, ohne Doppelte", P.items == ["Station Morgenrot", "musterstadtmab"] and P.own.text() == "", P.items)
+speak("Kauder Welsch")
+speak("Kauder Welsch")
+check("Einsprechen: Danach geht es mit der Fachrichtung weiter", P.go.text() == "Weiter mit Notfallmedizin", P.go.text())
+P.go.click()
+for name, words in klang.lists().items():
+    if name == "Notfallmedizin":
+        ctl.cfg["say_done"] = [w.lower() for w in words]
+P.start()
+check("Einsprechen: Liste durch", P.count.text() == "Alle Wörter dieser Liste sind durch." and P.go.text() == "Liste von vorn", (P.count.text(), P.go.text()))
+P.go.click()
+check("Einsprechen: Von vorn", P.items == klang.lists()["Notfallmedizin"][:20])
+longest = max((w for words in klang.lists().values() for w in words), key=len)
+P.big.set(longest)
+for size in ((1000, 680), (860, 560)):
+    hub.resize(*size)
+    settle()
+    _, face, _ = P.big.fit(P.big.width())
+    check(f"Einsprechen: Das längste Wort passt bei {size[0]} Punkten", QtGui.QFontMetrics(face).horizontalAdvance(longest) <= P.big.width())
+    check(f"Wortschatz: Die Überschrift ist bei {size[0]} Punkten ganz zu lesen", P.title.width() >= P.title.sizeHint().width(),
+          (P.title.width(), P.title.sizeHint().width()))
+hub.resize(1000, 680)
+ctl.cfg["vocabulary"] = [first]
+ctl.cfg["say_done"] = [first.lower()]
+T.show_tab(0)
+W.table.selectAll()
+W.remove()
+check("Wörterbuch: Gelöschtes Wort kommt beim Einsprechen wieder dran", ctl.cfg["vocabulary"] == [] and ctl.cfg["say_done"] == [], ctl.cfg["say_done"])
+ctl.cfg.update(before)
 ctl.cfg["profile_label"] = ""
 ctl.apply_cfg = lambda: None
 config.PROFILE_ROOT = None

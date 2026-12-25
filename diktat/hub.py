@@ -1,7 +1,6 @@
 """Das App-Fenster: Verlauf, Wörterbuch, Textbausteine, KI-Nachbearbeitung, Einstellungen."""
 import collections
 import copy
-import difflib
 import logging
 import math
 import os
@@ -15,7 +14,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 import secrets
 
 from . import __version__, config, engine, handy, haus, jev, llm, pcton, pflege, schutz, training, visite, wortschatz
-from . import sprecher
+from . import klang, sprecher
 from .longform import LongJob
 from .ui import make_icon, make_pixmap, private_mime
 
@@ -104,6 +103,7 @@ QPushButton:hover { border-color: rgba(255, 255, 255, 0.34); background: rgba(25
 QPushButton#tab, QFrame#card QPushButton#tab { border-radius: 12px; padding: 6px 14px; color: #B9BEC4; }
 QPushButton#tab:checked, QFrame#card QPushButton#tab:checked { color: #C6FF3D; background: rgba(198, 255, 61, 0.10);
                                                               border-color: rgba(198, 255, 61, 0.45); }
+QPushButton#tab[slim="true"] { padding: 6px 9px; }
 QPushButton#seg { border-radius: 10px; padding: 4px 12px; color: #9AA0A6; background: transparent;
                   border: 1px solid rgba(255, 255, 255, 0.10); font-size: 12px; }
 QPushButton#seg:checked { color: #0B0B0B; background: #C6FF3D; border-color: #C6FF3D; }
@@ -1047,34 +1047,27 @@ def clock(seconds) -> str:
 
 
 # ---------------------------------------------------------------- Wörterbuch / Textbausteine
-def learn_verdict(target: str, heard: str, error: str = ""):
-    """Entscheidet, ob eine eingesprochene Fehlerkennung ins Wörterbuch darf.
-
-    Gibt (Hinweis, Fehlschreibung oder None) zurück. Gesprochen werden darf das Wort allein oder
-    in einem Satz; im Satz wird die Stelle gesucht, die dem richtigen Wort am ähnlichsten ist.
-    Übernommen wird nur, was dem richtigen Wort ähnlich ist. Sonst könnte ein Versprecher dafür
-    sorgen, dass künftig ein ganz anderes, richtig erkanntes Wort ersetzt wird.
-    """
-    if error:
-        return f"Das hat nicht geklappt: {error}", None
-    if not heard:
-        return "Nichts erkannt. Knopf halten, kurz warten, dann sprechen.", None
-    if target.casefold() in heard.casefold():
-        return f"Gehört: „{heard}“. Das Wort wird schon richtig erkannt.", None
-    words = [w.strip(".,;:!?…\"„“()") for w in heard.split()]
-    words = [w for w in words if w]
-    n = max(1, len(target.split()))
-    best, score = "", 0.0
-    for size in {n, n + 1, max(1, n - 1)}:
-        for i in range(0, len(words) - size + 1):
-            candidate = " ".join(words[i:i + size])
-            ratio = difflib.SequenceMatcher(None, candidate.casefold(), target.casefold()).ratio()
-            if ratio > score:
-                best, score = candidate, ratio
-    if score < 0.6:
-        return (f"Gehört: „{heard}“. Darin ist nichts, was „{target}“ ähnelt; es wird nichts übernommen. "
-                "Wenn es stimmt, unten von Hand eintragen."), None
-    return f"Gehört: „{heard}“ – „{best}“ wird ab jetzt durch „{target}“ ersetzt.", best
+def teach(cfg, word: str, result):
+    """Ein eingesprochenes Wort eintragen. result kommt aus klang.listen (oder ist eine Fehlermeldung).
+    Gibt (Hinweis, in Ordnung?) zurück und ändert cfg."""
+    if isinstance(result, str):
+        return f"Das hat nicht geklappt: {result}", False
+    heard, sentence = result["heard"], klang.SENTENCE.format(word)
+    if not heard and result["template"] is None:
+        return f"Nichts verstanden. Knopf halten, kurz warten, dann vorlesen: „{sentence}“", False
+    own = list(cfg.get("vocabulary") or [])
+    if word.lower() not in {w.lower() for w in own}:
+        cfg["vocabulary"] = own + [word]                  # schon das hilft am meisten: Die Erkennung bevorzugt das Wort
+    if result["right"]:
+        return f"„{word}“ wird schon richtig erkannt und ab jetzt bevorzugt.", True
+    _, learned, _ = training.learn(sentence, klang.SENTENCE.format(heard).rstrip("."))
+    if learned:
+        cfg["dictionary"] = {**(cfg.get("dictionary") or {}), **dict(learned)}
+    if result["template"] is None:
+        return (f"„{word}“ wird ab jetzt bevorzugt. Damit die App sich auch den Klang merkt, bitte noch einmal den ganzen "
+                f"Satz vorlesen: „{sentence}“"), False
+    klang.keep(word, result)
+    return f"Bisher: „{heard}“. Ab jetzt: „{word}“.", True
 
 
 class MapPage(Page):
@@ -1097,15 +1090,6 @@ class MapPage(Page):
         self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         self.table.itemChanged.connect(self.store)
         if learn:
-            self.word = QtWidgets.QLineEdit(placeholderText="Richtige Schreibweise, z. B. Apixaban")
-            self.speak = button("Halten und sprechen", name="primary")
-            self.speak.pressed.connect(self._listen)
-            self.speak.released.connect(self.ctl.listen_stop)
-            self.heard = Note()
-            self.body.addWidget(card(
-                head("Wort einsprechen"),
-                hbox((self.word, 1), self.speak), self.heard))
-            self.ctl.sig_heard.connect(self._heard)
             self.base = QtWidgets.QCheckBox()
             self.base.toggled.connect(self._base)
             self.edits = QtWidgets.QCheckBox("Aus meinen Verbesserungen lernen")
@@ -1171,6 +1155,7 @@ class MapPage(Page):
         new = [(w, r) for w, r in learned if data.get(w) != r]
         for w, r in new:
             data[w] = r
+        wortschatz.prefer(self.ctl.cfg, [r for _, r in learned + open_])
         if new:
             self.ctl.cfg[self.key] = data
             self.ctl.apply_cfg()
@@ -1211,13 +1196,14 @@ class MapPage(Page):
         for k, v in data.items():
             self._append(k, v.replace("\n", "\\n"))
         if hasattr(self, "base"):                        # eigene Begriffe: nur die Schreibweise, erkannt wird am Klang
+            spoken = klang.known()
             for term in self.ctl.cfg.get("vocabulary") or []:
-                self._append(self.BY_SOUND, term)
+                self._append(self.SPOKEN if term.lower() in spoken else self.BY_SOUND, term)
         who = config.ACTIVE or config.local_name(self.ctl.cfg)
         self.badge.setText(f"Profil: {who}")
         self.loading = False
 
-    BY_SOUND = "(am Klang)"
+    BY_SOUND, SPOKEN = "(am Klang)", "(eingesprochen)"
 
     def _append(self, k, v):
         r = self.table.rowCount()
@@ -1239,29 +1225,6 @@ class MapPage(Page):
             self.table.removeRow(r)
         self.store()
 
-    def _listen(self):
-        if not self.word.text().strip():
-            restyle(self.heard, "bad")
-            return self.heard.setText("Erst die richtige Schreibweise eintippen.")
-        error = self.ctl.listen_start(self)
-        restyle(self.heard, "bad" if error else "muted")
-        self.heard.setText(error or "Höre zu …")
-
-    def _heard(self, text, error):
-        if self.ctl.listener is not self:
-            return
-        target = self.word.text().strip()
-        heard = re.sub(r"[.,;:!?…]+$", "", text.strip()).strip()
-        note, wrong = learn_verdict(target, heard, error)
-        if wrong:
-            data = dict(self.ctl.cfg.get(self.key) or {})
-            data[wrong] = target
-            self.ctl.cfg[self.key] = data
-            self.ctl.apply_cfg()
-            self.refresh()
-        restyle(self.heard, "ok" if wrong or "schon richtig" in note else "bad")
-        self.heard.setText(note)
-
     def store(self, *_):
         if self.loading:
             return
@@ -1269,7 +1232,7 @@ class MapPage(Page):
         for r in range(self.table.rowCount()):
             k = (self.table.item(r, 0).text() if self.table.item(r, 0) else "").strip()
             v = self.table.item(r, 1).text() if self.table.item(r, 1) else ""
-            if hasattr(self, "base") and k in ("", self.BY_SOUND):
+            if hasattr(self, "base") and k in ("", self.BY_SOUND, self.SPOKEN):
                 if v.strip() and v.strip() not in terms:
                     terms.append(v.strip())
                     if not k:                            # eben eingetragen: zeigen, wie der Eintrag wirkt
@@ -1280,6 +1243,10 @@ class MapPage(Page):
                 data[k] = v.replace("\\n", "\n")
         self.ctl.cfg[self.key] = data
         if hasattr(self, "base"):
+            kept = {t.lower() for t in terms}
+            gone = {t.lower() for t in self.ctl.cfg.get("vocabulary") or []} - kept
+            klang.forget(gone)
+            klang.untick(self.ctl.cfg, gone)             # gelöscht: Beim Einsprechen kommt das Wort wieder dran
             self.ctl.cfg["vocabulary"] = terms
         self.ctl.apply_cfg()
 
@@ -2816,6 +2783,290 @@ class VisitPage(Page):
         return boxes
 
 
+# ---------------------------------------------------------------- Einsprechen
+class Strip(QtWidgets.QWidget):
+    """Fortschritt einer Runde: ein Strich je Wort, gefärbt nach dem Ergebnis."""
+    COLORS = {"new": "#C6FF3D", "known": "#5A6066", "open": "#FF7A6B", "skip": "#3A4046", "now": "#F1F3F2", "": "#24282C"}
+
+    def __init__(self):
+        super().__init__()
+        self.states = []
+        self.setFixedHeight(8)
+
+    def set(self, states):
+        self.states = list(states)
+        self.update()
+
+    def paintEvent(self, _):
+        n = len(self.states)
+        if not n:
+            return
+        p = QtGui.QPainter(self)
+        p.setRenderHint(p.RenderHint.Antialiasing)
+        p.setPen(Qt.NoPen)
+        gap = 4 if n <= 30 else 2
+        w = (self.width() - gap * (n - 1)) / n
+        for i, state in enumerate(self.states):
+            p.setBrush(QtGui.QColor(self.COLORS[state]))
+            p.drawRoundedRect(QtCore.QRectF(i * (w + gap), 1, w, 6), min(3, w / 2), 3)
+
+
+class BigWord(QtWidgets.QWidget):
+    """„Das Wort lautet Rocuronium“ in groß. Ein langes Wort rückt unter den Satzanfang und wird kleiner geschrieben,
+    abgeschnitten wird es nie."""
+
+    def __init__(self):
+        super().__init__()
+        self.lead, self.word = klang.SENTENCE.format("").rstrip(" ."), ""
+        self.setFixedHeight(104)
+
+    def set(self, word):
+        self.word = word
+        self.update()
+
+    @staticmethod
+    def face(px, weight):
+        f = QtGui.QFont()
+        f.setFamilies(["Space Grotesk", "Segoe UI Variable Display", "Segoe UI"])
+        f.setPixelSize(px)
+        f.setWeight(weight)
+        return f
+
+    def fit(self, width):
+        """(Schrift für den Satzanfang, Schrift für das Wort, stehen beide in einer Zeile?)"""
+        lead = self.face(24, QtGui.QFont.Weight.Normal)
+        room = width - QtGui.QFontMetrics(lead).horizontalAdvance(self.lead) - 14
+        for px in range(46, 31, -2):
+            word = self.face(px, QtGui.QFont.Weight.DemiBold)
+            if QtGui.QFontMetrics(word).horizontalAdvance(self.word) <= room:
+                return lead, word, True
+        for px in range(44, 13, -2):
+            word = self.face(px, QtGui.QFont.Weight.DemiBold)
+            if QtGui.QFontMetrics(word).horizontalAdvance(self.word) <= width:
+                break
+        return self.face(18, QtGui.QFont.Weight.Normal), word, False
+
+    def paintEvent(self, _):
+        lead, word, line = self.fit(self.width())
+        p = QtGui.QPainter(self)
+        p.setRenderHint(p.RenderHint.TextAntialiasing)
+        big = QtGui.QFontMetrics(word)
+        base = (self.height() + big.capHeight()) // 2 + (0 if line else 18)
+        p.setFont(lead)
+        p.setPen(QtGui.QColor("#9AA0A6"))
+        p.drawText(0, base if line else base - big.capHeight() - 20, self.lead)
+        p.setFont(word)
+        p.setPen(QtGui.QColor("#F1F3F2"))
+        p.drawText(QtGui.QFontMetrics(lead).horizontalAdvance(self.lead) + 14 if line else 0, base, self.word)
+
+
+class SayPage(Page):
+    """Schwere Wörter einmal vorlesen: eine Runde aus höchstens ROUND Wörtern einer Fachrichtung oder eigene Wörter.
+    Was die Erkennung schon kann, wird nur abgehakt; das andere lernt sie aus der eigenen Aussprache (klang.py)."""
+    ROUND, OWN, SECONDS = 20, 40, 6      # Wörter je Runde, höchstens so viele eigene auf einmal, Sekunden je Wort
+    TELL = {"new": "gelernt", "known": "konnte die App schon", "open": "noch einmal"}
+    HINT = "oder Leertaste halten"
+
+    def __init__(self, ctl):
+        super().__init__("Einsprechen")
+        self.ctl = ctl
+        self.items, self.states, self.log = [], [], []
+        self.pos, self.tries, self.began, self.asked = 0, 0, 0.0, 0.0
+        self.hearing, self.own_round, self.owner = False, False, None
+        self.topic = QtWidgets.QComboBox()
+        self.topic.addItems(sorted(klang.lists(), key=lambda n: n.lower().translate(str.maketrans("äöü", "aou"))))
+        self.topic.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.topic.setMinimumContentsLength(12)
+        self.topic.setMaximumWidth(300)
+        self.topic.activated.connect(self._field)
+        self.count = label("", "muted")
+        self.strip, self.big = Strip(), BigWord()
+        # während der Runde
+        self.speak = button("Halten und vorlesen", name="primary")      # hat den Fokus: Die Leertaste hält ihn genauso
+        self.speak.pressed.connect(self._listen)
+        self.speak.released.connect(self._heard)
+        self.hint = label(self.HINT, "muted")
+        self.running = QtWidgets.QWidget()
+        self.running.setLayout(hbox(self.speak, button("Überspringen", self._skip), None, self.hint))
+        # nach der Runde
+        self.numbers = {}
+        tiles = []
+        for state, text in (("new", "neu gelernt"), ("known", "konnte die App schon"), ("open", "noch unsicher")):
+            self.numbers[state] = n = label("0")
+            n.setStyleSheet(f"font-family:'Space Grotesk','Segoe UI Variable Display','Segoe UI'; font-size:44px; "
+                            f"font-weight:600; color:{'#F1F3F2' if state == 'known' else Strip.COLORS[state]}")
+            tiles.append((hbox(n, label(text, "muted"), None, spacing=12), 1))
+        self.result = QtWidgets.QWidget()
+        self.result.setLayout(hbox(*tiles))
+        self.result.setFixedHeight(self.big.height())
+        self.go = button("", self._next, "primary")
+        self.again = button("Unsichere wiederholen", self._again)
+        self.finished = QtWidgets.QWidget()
+        self.finished.setLayout(hbox(self.go, self.again, None))
+        for box in (self.running, self.result, self.finished):
+            box.layout().setContentsMargins(0, 0, 0, 0)
+        self.note = Note("bad")
+        self.body.addWidget(card(hbox(head("Schwere Wörter"), self.topic, None, self.count), self.strip, self.big, self.result,
+                                 self.running, self.finished, self.note, spacing=12))
+        self.lines = QtWidgets.QVBoxLayout()
+        self.lines.setSpacing(9)
+        self.body.addWidget(card(self.lines))
+        self.own = QtWidgets.QLineEdit(placeholderText="Namen, Stationen, Präparate, durch Komma getrennt")
+        self.own.returnPressed.connect(self._own)
+        self.body.addWidget(card(hbox(head("Eigene Wörter"), (self.own, 1), button("Einsprechen", self._own))))
+        self.body.addStretch(1)
+        self.ctl.sig_taught.connect(self._taught)
+
+    # ----- Runde
+    def refresh(self):
+        if not self.items or self.owner != config.ACTIVE:      # beim ersten Öffnen und in einem anderen Profil
+            self.owner = config.ACTIVE
+            cfg = self.ctl.cfg
+            at = max(self.topic.findText(cfg.get("say_field") or cfg.get("field") or ""), -1)
+            self.topic.setCurrentIndex(at if at >= 0 else max(0, self.topic.findText("Notfallmedizin")))
+            self.start()
+        self.speak.setFocus()
+
+    def _field(self, _=0):
+        self.ctl.cfg["say_field"] = self.topic.currentText()
+        config.save(self.ctl.cfg)
+        self.start()
+
+    def start(self, words=None):
+        """Neue Runde: die nächsten Wörter der Fachrichtung oder die übergebenen."""
+        self.own_round = words is not None
+        self.items = list(words or klang.open_words(self.ctl.cfg, self.topic.currentText())[:self.ROUND])
+        self.states, self.log = [""] * len(self.items), []
+        self.pos, self.tries, self.began, self.asked = 0, 0, 0.0, 0.0
+        self.note.setText("")
+        self._show()
+
+    def _show(self):
+        """Alles nach dem Stand der Runde zeichnen."""
+        over = "" not in self.states
+        n = len(self.items)
+        self.strip.set("now" if i == self.pos and not over else s for i, s in enumerate(self.states))
+        for w in (self.big, self.running):
+            w.setVisible(not over)
+        for w in (self.result, self.finished):
+            w.setVisible(over)
+        self.hint.setText(self.HINT)
+        if over:
+            for state, box in self.numbers.items():
+                box.setText(str(self.states.count(state)))
+            minutes = max(1, round((time.monotonic() - self.began) / 60)) if self.began else 0
+            self.count.setText(f"{n} von {n}" + (f" · {minutes} Minute{'' if minutes == 1 else 'n'}" if minutes else ""))
+            left = min(self.ROUND, len(klang.open_words(self.ctl.cfg, self.topic.currentText())))
+            self.go.setText("Liste von vorn" if not left else f"Weiter mit {self.topic.currentText()}" if self.own_round
+                            else f"Nächste {left} Wörter" if left > 1 else "Nächstes Wort")
+            self.again.setVisible("open" in self.states)
+            if not n:
+                self.count.setText("Alle Wörter dieser Liste sind durch.")
+        else:
+            left = (n - self.pos) * self.SECONDS
+            self.count.setText(f"{self.pos + 1} von {n} · noch etwa " + ("eine Minute" if left < 90 else f"{round(left / 60)} Minuten"))
+            self.big.set(self.items[self.pos])
+        self._lines(over)
+
+    def _lines(self, over):
+        """Die letzten Ergebnisse, neueste oben; nach der Runde das Unsichere zuerst und ohne das, was schon ging."""
+        while self.lines.count():
+            row = self.lines.takeAt(0).widget()
+            row.hide()
+            row.deleteLater()
+        rows = self.log[:4]
+        if over:
+            rows = sorted((r for r in self.log if r[0] != "known"), key=lambda r: r[0] != "open")
+        if not rows:
+            return self.lines.addWidget(label("Lies jedes Wort einmal im ganzen Satz vor. Was die App noch nicht kann, lernt sie "
+                                              "dabei in deiner Aussprache.", "muted", wrap=True))
+        for state, heard, word in rows[:8]:
+            dot = label("●")
+            dot.setStyleSheet(f"color:{Strip.COLORS[state]}; font-size:11px")
+            said = [label(f"„{heard if len(heard) < 34 else heard[:32].rstrip() + ' …'}“", "muted"), label("→", "muted")]
+            row = QtWidgets.QWidget()
+            row.setLayout(hbox(dot, *(said if heard and state != "known" else ()), label(word, "strong"), None,
+                               label(self.TELL[state], "muted")))
+            row.layout().setContentsMargins(0, 0, 0, 0)
+            self.lines.addWidget(row)
+        if len(rows) > 8:
+            self.lines.addWidget(label(f"und {len(rows) - 8} weitere, alle im Wörterbuch", "muted"))
+
+    def _mark(self, state, heard=""):
+        """Ergebnis für das laufende Wort festhalten und zum nächsten offenen gehen."""
+        word = self.items[self.pos]
+        self.states[self.pos] = state
+        if state != "skip":
+            self.log.insert(0, (state, heard, word))
+        if state != "open":
+            klang.tick(self.ctl.cfg, word)               # abgehakt: kommt in dieser Liste nicht noch einmal
+        config.save(self.ctl.cfg)
+        self.tries = 0
+        self.note.setText("")
+        self.pos = next((i for i, s in enumerate(self.states) if not s), self.pos)
+        self._show()
+        (self.speak if "" in self.states else self.go).setFocus()
+
+    def _skip(self):
+        if not self.hearing:
+            self._mark("skip")
+
+    def _next(self):
+        """Weiter mit der Liste. Ist sie durch, beginnt sie von vorn."""
+        name = self.topic.currentText()
+        if not klang.open_words(self.ctl.cfg, name):
+            klang.untick(self.ctl.cfg, klang.lists()[name])
+            config.save(self.ctl.cfg)
+        self.start()
+        self.speak.setFocus()
+
+    def _again(self):
+        self.start([w for w, s in zip(self.items, self.states) if s == "open"])
+        self.speak.setFocus()
+
+    def _own(self):
+        words = [" ".join(w.split())[:60] for w in re.split(r"[,;\n]", self.own.text())]
+        words = list({w.lower(): w for w in words if len(w) > 1}.values())
+        if not words:
+            return self.own.setFocus()
+        self.own.clear()
+        self.start(words[:self.OWN])
+        if len(words) > self.OWN:
+            self.own.setText(", ".join(words[self.OWN:]))       # der Rest bleibt für die nächste Runde stehen
+        self.speak.setFocus()
+
+    # ----- Zuhören
+    def _listen(self):
+        if self.asked and time.monotonic() - self.asked < 8:    # das vorige Wort wird noch ausgewertet
+            return
+        error = self.ctl.listen_start(self)
+        self.hearing = not error
+        self.note.setText(error)
+        if self.hearing:
+            self.began = self.began or time.monotonic()
+            self.hint.setText("Höre zu …")
+
+    def _heard(self):
+        if self.hearing:
+            self.hearing, self.asked = False, time.monotonic()
+            self.hint.setText("Einen Moment …")
+            self.ctl.listen_stop(self.items[self.pos])
+
+    def _taught(self, result):
+        if self.ctl.listener is not self or not self.asked:
+            return
+        self.asked = 0.0
+        word = self.items[self.pos]
+        state = klang.outcome(word, result)
+        note, _ = teach(self.ctl.cfg, word, result)
+        self.tries += 1
+        if state or (self.tries > 1 and not isinstance(result, str)):
+            return self._mark(state or "open", "" if isinstance(result, str) else result["heard"])
+        config.save(self.ctl.cfg)                               # Satz nicht verstanden: dasselbe Wort noch einmal
+        self.hint.setText(self.HINT)
+        self.note.setText(note)
+
+
 # ---------------------------------------------------------------- Stimmtraining
 class TrainPage(Page):
     """Sätze vorlesen; was die Erkennung dabei falsch schreibt, kommt ins persönliche Wörterbuch."""
@@ -3024,9 +3275,10 @@ class TrainPage(Page):
 
     def _kept(self):
         n, sec = training.kept()
-        tests = training.kept(test=True)[0]
+        tests, words = training.kept(test=True)[0], klang.count()
         self.kept.setText(f"{n} Übungs{'satz' if n == 1 else 'sätze'}, {sec / 60:.1f} Minuten".replace(".", ",")
                           + (f", dazu {tests} Prüfsätze" if tests else "")
+                          + (f", {words} eingesprochene Wörter" if words else "")
                           + ". Sie liegen im Datenordner von LocalScribe, verlassen ihn nicht und gehören zu deinem Profil "
                           "(Einstellungen, Reiter Profile). Aufgehoben werden nur die erfundenen Sätze dieser Seite, nie "
                           "Diktate. Ab etwa 30 Minuten lohnt ein Nachtraining des Sprachmodells auf deine Stimme.")
@@ -3087,17 +3339,19 @@ class TrainPage(Page):
         self._words()
 
     def _clear(self):
-        n, _ = training.kept()
+        n = training.kept()[0] + klang.count()
         if not n:
             return
         box = QtWidgets.QMessageBox(self)
         box.setWindowTitle("Aufnahmen löschen")
-        box.setText(f"{n} Aufnahmen aus dem Stimmtraining und alle Prüfsätze endgültig löschen?")
+        box.setText(f"{n} Stimmaufnahmen (Übungssätze und eingesprochene Wörter) und alle Prüfsätze endgültig löschen?")
         yes = box.addButton("Löschen", QtWidgets.QMessageBox.DestructiveRole)
         box.addButton("Abbrechen", QtWidgets.QMessageBox.RejectRole)
         box.exec()
         if box.clickedButton() is yes:
             training.clear()
+            self.ctl.cfg["say_done"] = []                # die Klangvorlagen sind weg: Einsprechen beginnt von vorn
+            config.save(self.ctl.cfg)
             self._kept()
 
     def _listen(self):
@@ -3129,6 +3383,7 @@ class TrainPage(Page):
         for w, r in new:
             data[w] = r
         cfg["dictionary"] = data
+        wortschatz.prefer(cfg, [r for _, r in learned + open_])
         cfg["training_done"] = sorted(set(cfg.get("training_done") or []) | {expected})
         self.ctl.apply_cfg()
         audio = getattr(self.ctl, "heard_audio", None)
@@ -3143,7 +3398,7 @@ class TrainPage(Page):
         if new:
             parts.append("Gelernt: " + ", ".join(f"„{w}“ → „{r}“" for w, r in new) + ".")
         if open_:
-            parts.append("Nicht lernbar, weil das Verstandene selbst ein richtiges Wort ist: "
+            parts.append("Wird ab jetzt bevorzugt, aber nicht fest ersetzt, weil das Verstandene selbst ein Wort ist: "
                          + ", ".join(f"„{w}“ statt „{r}“" for w, r in open_) + ".")
         if not parts:
             parts.append("Alles richtig verstanden.")
@@ -4425,6 +4680,17 @@ class Tabs(QtWidgets.QWidget):
         lay.setSpacing(0)
         lay.addWidget(self.stack, 1)
 
+    def resizeEvent(self, event):
+        """Im schmalen Fenster rücken die Reiter zusammen, damit die Überschrift ganz zu lesen bleibt."""
+        super().resizeEvent(event)
+        slim = self.width() < 700
+        for strip in self.strips:
+            for b in strip.buttons():
+                if bool(b.property("slim")) != slim:
+                    b.setProperty("slim", slim)
+                    b.style().unpolish(b)
+                    b.style().polish(b)
+
     def mark(self, k, on):
         """Ein Reiter mit ungespeicherten Änderungen trägt einen Punkt, in jeder Reiterzeile."""
         for strip in self.strips:
@@ -4473,6 +4739,7 @@ class Hub(QtWidgets.QWidget):
             ("Verlauf", HistoryPage(ctl)),
             ("Aufnahme", VisitPage(ctl)),
             ("Wortschatz", Tabs("Wortschatz", [("Wörterbuch", MapPage(ctl, "Wörterbuch", "dictionary", ["Erkannt wird", "Ersetzen durch"], learn=True)),
+                                  ("Einsprechen", SayPage(ctl)),
                                   ("Stimmtraining", TrainPage(ctl)),
                                   ("Textbausteine", MapPage(ctl, "Textbausteine", "snippets", ["Stichwort", "Text"],
                                       starter=("Normalbefunde hinzufügen", NORMAL),

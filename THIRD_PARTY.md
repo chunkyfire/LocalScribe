@@ -13,6 +13,7 @@ LocalScribe selbst steht unter der GPL-3.0-or-later (siehe `LICENSE`).
 | [ICD-10-GM, Alphabetisches Verzeichnis](https://www.bfarm.de/DE/Kodiersysteme/Klassifikationen/ICD/ICD-10-GM/_node.html) (BfArM) | Fachbegriffe im Fachlexikon | Nutzungsbedingungen des BfArM | ja, als Wortliste (`diktat/fachlexikon.json`) |
 | [Wespeaker/wespeaker-voxceleb-resnet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM) (WeSpeaker, trainiert auf VoxCeleb) | Stimmabdrücke für „Sprecher trennen“ | CC-BY-4.0 | im Komplettpaket; sonst beim ersten Einschalten geladen |
 | [pyannote/segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) (CNRS; ONNX-Fassung aus [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models)) | erkennt für „Sprecher trennen“, wer wann spricht | MIT | ja (`diktat/segmentierung.onnx`) |
+| [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) (pyannote; PLDA aus [BUTSpeechFIT/VBx](https://github.com/BUTSpeechFIT/VBx)), umgerechnet | sagt für „Sprecher trennen“, wie stark der Abdruck einer Stimme schwankt | CC-BY-4.0 | ja (`diktat/stimmen.npz`) |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | erkennt Sprechpausen | MIT | ja (`diktat/silero_vad.onnx`) |
 | [onnx-asr](https://github.com/istupakov/onnx-asr) | führt das Sprachmodell aus | MIT | ja |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Rechenkern | MIT | ja |

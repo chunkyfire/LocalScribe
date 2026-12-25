@@ -10,7 +10,7 @@ import numpy as np
 import sounddevice as sd
 from pathlib import Path
 
-from . import alltag, config, fach, haus
+from . import alltag, config, fach, haus, klang
 
 from .vad import FRAME, Vad
 
@@ -363,17 +363,36 @@ class Transcriber:
         cfg = self.cfg
         on = self.loaded in config.GERMAN and int(cfg.get("beam") or 0) >= 2
         stamp = (id(self.model), on, int(cfg.get("beam") or 0), len(cfg.get("learned") or ()),
-                 tuple(cfg.get("vocabulary") or ()))
+                 tuple(cfg.get("vocabulary") or ()), klang.stamp() if on else None)
         if stamp == self.armed:
             return
         try:
             from . import beam, wortschatz
             terms = wortschatz.terms(cfg) if on else []
-            if beam.install(self.model, terms, int(cfg.get("beam") or 0)):
-                log.info("Erkennung mit Wortschatz: %d Begriffe, %d Lesarten", len(terms), int(cfg.get("beam") or 0))
+            sounds, missing = klang.load(cfg) if on else (None, 0)
+            if beam.install(self.model, terms, int(cfg.get("beam") or 0), sounds=sounds):
+                log.info("Erkennung mit Wortschatz: %d Begriffe, %d Lesarten, %d Klangvorlagen", len(terms),
+                         int(cfg.get("beam") or 0), len(sounds or ()))
+            if missing:                         # Profil von einem anderen Rechner: Vorlagen im Hintergrund rechnen
+                threading.Thread(target=self._rebuild, name="klangvorlagen", daemon=True).start()
         except Exception:
             log.exception("Dekodieren mit Wortschatz nicht einrichtbar, es bleibt beim einfachen")
         self.armed = stamp
+
+    def frames(self, audio: np.ndarray) -> np.ndarray:
+        """Ausgabe der Hörschicht für ein Stück Ton (Rahmen zu 80 ms). Der Aufrufer hält self.lock."""
+        from . import beam
+        asr = beam._inner(self.model)
+        out, lens = asr._encode(*asr._preprocessor(audio[None, :], np.array([len(audio)], dtype=np.int64)))
+        return out[0, : int(lens[0])].copy()
+
+    def _rebuild(self):
+        """Fehlende Klangvorlagen aus den Aufnahmen neu rechnen; danach gelten sie ab dem nächsten Diktat."""
+        try:
+            klang.load(self.cfg, build=lambda audio, word: klang.listen(self, audio, word)["template"])
+            self.armed = None
+        except Exception:
+            log.exception("Klangvorlagen nicht neu berechenbar")
 
     def glimpse(self, audio: np.ndarray) -> str:
         """Schneller Blick auf eine Äußerung, die noch läuft: einfaches Dekodieren ohne Wortschatz-Suche.
