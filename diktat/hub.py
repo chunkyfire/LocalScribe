@@ -2389,6 +2389,9 @@ class VisitPage(Page):
         self.text.setReadOnly(True)
         self.tasks.setEnabled(False)
         self._rec_look(True)
+        chosen = self.ctl.cfg.get("microphone")
+        if chosen and chosen not in self.ctl.input_devices():
+            return self.info("Das gewählte Mikrofon ist nicht angeschlossen – es nimmt das Standardgerät auf.", bad=True)
         self.info("Nimmt auf … Der Text läuft mit.")
 
     def _whole(self, text):

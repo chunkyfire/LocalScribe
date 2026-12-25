@@ -1,10 +1,13 @@
 """Aufnahme, Spracherkennung und Textnachbearbeitung."""
 import collections
+import ctypes
 import json
 import logging
+import os
 import re
 import threading
 import time
+import weakref
 
 import numpy as np
 import sounddevice as sd
@@ -27,8 +30,68 @@ GLIMPSE = 1.0        # Vorschau auf die laufende Äußerung: frühestens nach so
 GAP = "[Stelle nicht erkannt]"
 
 
+def _plugged():
+    """Eingabegeräte, wie Windows sie in diesem Augenblick nennt, und welches davon Standard ist (0,2 ms)."""
+    if os.name != "nt":
+        return None
+    try:
+        from ctypes import wintypes
+
+        class Caps(ctypes.Structure):
+            _fields_ = [("mid", wintypes.WORD), ("pid", wintypes.WORD), ("version", wintypes.UINT),
+                        ("name", ctypes.c_wchar * 32), ("formats", wintypes.DWORD), ("channels", wintypes.WORD),
+                        ("reserved", wintypes.WORD)]
+        winmm, names = ctypes.windll.winmm, []
+        for i in range(winmm.waveInGetNumDevs()):
+            caps = Caps()
+            winmm.waveInGetDevCapsW(ctypes.c_size_t(i), ctypes.byref(caps), ctypes.sizeof(caps))
+            names.append(caps.name)
+        best, flags = wintypes.DWORD(), wintypes.DWORD()       # WAVE_MAPPER, DRVM_MAPPER_PREFERRED_GET
+        winmm.waveInMessage(ctypes.c_void_p(-1), 0x2015, ctypes.byref(best), ctypes.byref(flags))
+        return names, best.value
+    except Exception:
+        log.debug("Angeschlossene Mikrofone nicht abfragbar", exc_info=True)
+        return None
+
+
+_known = _plugged()              # Stand, den die Tonbibliothek kennt: Sie liest die Geräte nur beim Start ein
+_streams = weakref.WeakSet()     # Mikrofone, die gerade offen sind
+
+
+def open_input(device, rate, callback):
+    """Mikrofon öffnen und starten (mono)."""
+    stream = sd.InputStream(samplerate=rate, channels=1, dtype="float32", device=device, blocksize=0, callback=callback)
+    _streams.add(stream)
+    stream.start()
+    return stream
+
+
+def devices_changed() -> bool:
+    """Wurde seit dem letzten Einlesen ein Mikrofon an- oder abgesteckt oder das Standardgerät gewechselt?"""
+    return _plugged() != _known
+
+
+def refresh_devices():
+    """Die Geräteliste neu einlesen, wenn sich etwas geändert hat (25 ms). Sonst bliebe ein Mikrofon, das erst nach dem
+    Start angesteckt oder in die Dockingstation gestellt wird, bis zum Neustart unbekannt. Nicht, solange ein Mikrofon
+    offen ist: Das Einlesen beendet jede laufende Aufnahme."""
+    global _known
+    now = _plugged()
+    if now == _known or any(not s.closed for s in _streams):
+        return
+    try:
+        sd.stop()                                              # ein Signalton könnte noch offen sein
+        sd._terminate()
+        sd._initialize()
+        _known = now
+        log.info("Geräteliste neu eingelesen: %d Mikrofone", len((now or [()])[0]))
+    except Exception:
+        log.exception("Geräteliste nicht neu lesbar")
+
+
 def input_devices() -> list[str]:
     """Namen der Eingabegeräte der Standard-Audioschnittstelle (ohne Dubletten)."""
+    refresh_devices()
     try:
         host = sd.default.hostapi
         names = []
@@ -45,6 +108,7 @@ VIRTUAL = re.compile(r"virtual|vb-audio|\bcable\b|voicemeeter|stereo ?mix|soundm
 
 
 def _device_index(name):
+    refresh_devices()
     host = sd.default.hostapi
     devices = list(enumerate(sd.query_devices()))
     if name:
@@ -82,7 +146,8 @@ def audio_note(audio):
 
 NOTES = {"stumm": "Das Mikrofon liefert keinen Ton – in den Einstellungen ein anderes wählen",
          "leise": "Sehr leise Aufnahme – näher ans Mikrofon oder Pegel erhöhen",
-         "laut": "Aufnahme übersteuert – etwas Abstand zum Mikrofon oder Pegel senken"}
+         "laut": "Aufnahme übersteuert – etwas Abstand zum Mikrofon oder Pegel senken",
+         "ersatz": "Das gewählte Mikrofon ist nicht angeschlossen – aufgenommen mit dem Standardgerät"}
 
 
 class Recorder:
@@ -104,6 +169,7 @@ class Recorder:
         self._recording = False
         self._stream = None
         self._rate = RATE
+        self.missing = self.told = False        # gewähltes Mikrofon fehlt; schon gesagt
 
     def set_warm(self, on: bool, device_name=None):
         """Dauerbetrieb ein- oder ausschalten (auch nach einem Gerätewechsel aufrufen)."""
@@ -120,8 +186,13 @@ class Recorder:
             except Exception:
                 log.exception("Mikrofon lässt sich nicht dauerhaft öffnen")
 
+    def substitute(self) -> bool:
+        """Lief die Aufnahme mit dem Standardgerät, weil das gewählte Mikrofon fehlt? Nur beim ersten Mal True."""
+        new, self.told = self.missing and not self.told, self.missing
+        return new
+
     def start(self):
-        if self._stream is None or not self.warm:
+        if self._stream is None or not self.warm or devices_changed():
             self._close()
             self._pre = []
             self._open_any()
@@ -131,6 +202,7 @@ class Recorder:
 
     def _open_any(self):
         dev = _device_index(self.device_name)
+        self.missing = bool(self.device_name) and self.device_name not in input_devices()
         try:
             self._open(dev, RATE)
         except Exception:
@@ -140,9 +212,7 @@ class Recorder:
 
     def _open(self, dev, rate):
         self._rate = rate
-        self._stream = sd.InputStream(samplerate=rate, channels=1, dtype="float32",
-                                      device=dev, blocksize=0, callback=self._callback)
-        self._stream.start()
+        self._stream = open_input(dev, rate, self._callback)
 
     def _close(self):
         s, self._stream = self._stream, None

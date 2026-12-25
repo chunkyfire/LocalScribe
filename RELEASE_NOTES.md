@@ -1,3 +1,14 @@
+## LocalScribe 2.6.1
+
+- **Handy als Mikrofon schickt Aufnahmen nach.** Ist der Rechner gerade nicht erreichbar oder lädt das Sprachmodell noch,
+  bleibt die Aufnahme auf der Seite im Telefon und geht hinaus, sobald er wieder antwortet; bisher war sie weg. Die Seite
+  dafür offen lassen. Kommt ein Anruf oder sperrt sich das Telefon, endet die Aufnahme, und was bis dahin gesprochen ist, kommt an.
+  Bisher lief die Uhr weiter, und der Rest fehlte ohne Hinweis. Aufnahmen über 15 Minuten wurden abgelehnt; jetzt teilt
+  die Seite sie in einer Sprechpause.
+- **Mikrofon später anstecken.** Ein Headset oder Funkmikrofon, das erst nach dem Start von LocalScribe angesteckt oder in
+  die Dockingstation gestellt wird, gilt ab dem nächsten Diktat. Bisher brauchte es einen Neustart. Fehlt das gewählte
+  Mikrofon, sagt die App, dass das Standardgerät aufgenommen hat.
+
 ## LocalScribe 2.6.0
 
 - **Neu: Einsprechen.** Unter Wortschatz gibt es einen eigenen Reiter für schwere Wörter. Fachrichtung wählen, Knopf oder

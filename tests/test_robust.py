@@ -311,6 +311,117 @@ check("Handy: Mit altem QR-Code kommt der Hinweis an, kein Netzfehler", all("QR-
 idle.close()
 phone.stop()
 
+# ---------- Handy: Was der Rechner nicht annimmt, behält das Telefon ----------
+def send(ident, body=b"\1\0" * 1600):
+    return json.loads(urllib.request.urlopen(urllib.request.Request(f"https://127.0.0.1:{port}/audio?k=geheim&n={ident}", data=body),
+                                             timeout=20, context=context).read())
+
+
+got, state = [], ["lädt"]
+
+
+def take(audio):
+    if state[0] == "lädt":
+        return handy.Later("Das Sprachmodell am Rechner lädt noch.")
+    if state[0] == "stumm":
+        return "Es kam kein Ton an."
+    if state[0] == "kaputt":
+        raise RuntimeError("Absicht")
+    got.append(len(audio))
+    return ""
+
+
+phone = handy.Server(take, "geheim", port, TMP / "handy")
+phone.start()
+said = send("a")
+check("Handy: Lädt das Modell noch, soll das Telefon es wieder versuchen", not said["ok"] and said["again"] and not got, said)
+state[0] = "kaputt"
+said = send("a")
+check("Handy: Ein Fehler am Rechner kostet die Aufnahme nicht", not said["ok"] and said["again"] and not got, said)
+state[0] = "stumm"
+said = send("b")
+check("Handy: Eine Aufnahme ohne Ton wird endgültig abgelehnt", not said["ok"] and not said["again"] and not got, said)
+state[0] = ""
+said = [send("a"), send("a"), send("c")]
+check("Handy: Dieselbe Aufnahme zweimal geschickt wird nur einmal eingefügt", all(s["ok"] for s in said) and got == [1600, 1600], said, got)
+half = context.wrap_socket(socket.create_connection(("127.0.0.1", port)))    # Verbindung reißt mitten im Senden ab
+half.sendall(b"POST /audio?k=geheim&n=d HTTP/1.1\r\nContent-Length: 3200\r\n\r\n" + b"\1\0" * 500)
+half.close()
+time.sleep(0.5)
+check("Handy: Eine halb angekommene Aufnahme wird nicht eingefügt", got == [1600, 1600], got)
+check("Handy: Ganz geschickt kommt sie danach an", send("d")["ok"] and got == [1600, 1600, 1600], got)
+real, handy.addresses = handy.addresses, lambda: ["10.9.8.7"]
+check("Handy: Der QR-Code nennt nach einem Netzwechsel die neue Adresse", phone.url().startswith("https://10.9.8.7:"), phone.url())
+handy.addresses = real
+phone.stop()
+seconds = handy.PAGE.split("RATE*60*")[1].split(",")[0], handy.PAGE.split("HARD=FULL+RATE*")[1].split(";")[0]
+check("Handy: Die Seite teilt lange Aufnahmen, bevor der Rechner sie ablehnt",
+      (int(seconds[0]) * 60 + int(seconds[1])) * engine.RATE * 2 < handy.LIMIT, seconds)
+
+# ---------- Mikrofon, das erst nach dem Start angesteckt wird ----------
+class Mic:
+    """Nachgebildeter Tonstrom: weiß nur, welches Gerät geöffnet wurde und ob er noch offen ist."""
+    def __init__(self, device=None, **kw):
+        self.device, self.closed = device, False
+
+    def start(self):
+        pass
+
+    stop = start
+
+    def close(self):
+        self.closed = True
+
+
+LAPTOP, SPEECH = "Mikrofonarray (Laptop)", "Mikrofon (Diktiermikrofon)"
+plugged, library, reads = [LAPTOP], [LAPTOP], []
+sd, old = engine.sd, {}
+fakes = {"InputStream": Mic, "stop": lambda *a, **k: None, "_terminate": lambda: reads.append(1),
+         "_initialize": lambda: library.__setitem__(slice(None), plugged), "default": types.SimpleNamespace(hostapi=0),
+         "query_devices": lambda *a, kind=None, **k: (dict(name=library[0], max_input_channels=1, hostapi=0) if kind else
+                                                      [dict(name=n, max_input_channels=1, hostapi=0) for n in library])}
+for key, value in fakes.items():
+    old[key] = getattr(sd, key, None)
+    setattr(sd, key, value)
+real, engine._plugged, engine._known = engine._plugged, lambda: (list(plugged), 0), ([LAPTOP], 0)
+try:
+    r = engine.Recorder()
+    r.set_warm(False, SPEECH)
+    r.start()
+    check("Mikrofon fehlt: Aufnahme mit dem Standardgerät, einmal gemeldet",
+          r._stream.device is None and r.substitute() and not r.substitute() and not reads, r._stream.device, reads)
+    plugged.append(SPEECH)
+    r.start()
+    check("Nach dem Anstecken nimmt schon das nächste Diktat das gewählte Mikrofon",
+          r._stream.device == 1 and not r.substitute() and len(reads) == 1, r._stream.device, reads)
+    r.stop()
+    r.start()
+    check("Ohne Änderung wird nichts neu eingelesen", len(reads) == 1, reads)
+    plugged.remove(SPEECH)
+    names = engine.input_devices()
+    check("Solange eine Aufnahme läuft, bleibt die Geräteliste, wie sie ist", len(reads) == 1 and SPEECH in names, reads, names)
+    r.stop()
+    check("Danach zeigt die Auswahl, was angesteckt ist", engine.input_devices() == [LAPTOP] and len(reads) == 2, reads)
+    r.start()
+    check("Wieder abgezogen: wieder gemeldet", r._stream.device is None and r.substitute(), r._stream.device)
+    r.stop()
+    r.set_warm(True, SPEECH)
+    plugged.append(SPEECH)
+    r.start()
+    check("Auch ein offen gehaltenes Mikrofon wechselt beim nächsten Diktat", r._stream.device == 1 and not r.missing, r._stream.device)
+    kept = r._stream
+    r.stop()
+    r.start()
+    check("Offen gehalten bleibt offen, solange sich nichts ändert", r._stream is kept and not kept.closed)
+    r.set_warm(False, SPEECH)
+    r.stop()
+finally:
+    engine._plugged, engine._known = real, real()
+    for key, value in old.items():
+        delattr(sd, key) if value is None else setattr(sd, key, value)
+check("Echte Abfrage: Liste und Standardgerät, oder nichts außerhalb von Windows",
+      real() is None if os.name != "nt" else isinstance(real()[0], list), real())
+
 print("FEHLER:", failed if failed else "keine", flush=True)
 shutil.rmtree(TMP, ignore_errors=True)
 os._exit(1 if failed else 0)

@@ -153,6 +153,15 @@ check("Aufnahme: nimmt ohne Nachfrage auch auf, was der PC abspielt, und schalte
 V._record()
 V._recorded("", 0.0, "")
 settle()
+ctl.cfg["microphone"], old_mic = "Funkmikrofon", ctl.cfg.get("microphone")
+V._record()
+settle()
+check("Aufnahme: Fehlt das gewählte Mikrofon, steht das da, und die Aufnahme läuft trotzdem",
+      V.recording and "nicht angeschlossen" in V.state.text(), V.state.text())
+V._record()
+V._recorded("", 0.0, "")
+settle()
+ctl.cfg["microphone"], started[1:] = old_mic, []
 ctl.cfg["system_audio"] = False                      # nur in der Datei abschaltbar
 started.clear(), muted.clear()
 V._record()

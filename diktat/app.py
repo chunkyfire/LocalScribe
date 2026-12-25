@@ -558,6 +558,8 @@ class Diktat(QtCore.QObject):
         self.beep(880, 660)
         self.pending += 1
         self.overlay.set_mode("processing")
+        if self.recorder.substitute():
+            note = note or "ersatz"
         self.jobs.put({"kind": "dictation", "audio": audio, "seconds": seconds, "prompt": self.prompt, "note": note,
                        "ahead": ahead})
 
@@ -635,7 +637,7 @@ class Diktat(QtCore.QObject):
     def _from_phone(self, audio):
         """Läuft im Thread des Webservers: prüfen, dann an die Oberfläche übergeben. Gibt einen Ablehnungsgrund zurück."""
         if not self.ready:
-            return "Das Sprachmodell am Rechner lädt noch. Gleich noch einmal versuchen."
+            return handy.Later("Das Sprachmodell am Rechner lädt noch.")
         if len(audio) / engine.RATE < float(self.cfg.get("min_seconds", 0.3)):
             return "Die Aufnahme war zu kurz."
         if engine.audio_note(audio) == "stumm":

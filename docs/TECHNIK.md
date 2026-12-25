@@ -206,6 +206,11 @@ Gepackt mit PyInstaller zu einem Ordner mit `LocalScribe.exe`; `build.ps1` strei
    1,2 bis 3,4 Sekunden auf einem i7-13700KF). `finish()` vergleicht das Gehörte mit dem fertigen Ton; passt es
    nicht, scheitert ein Stück oder liefert das Mikrofon kein 16 kHz, wird wie bisher der ganze Ton nach dem
    Loslassen erkannt. Abschaltbar mit `"ahead": false`.
+   Die Tonbibliothek liest die Geräte nur einmal beim Start ein. LocalScribe fragt deshalb vor jeder Aufnahme bei
+   Windows nach, was angesteckt ist (0,2 ms), und liest die Liste neu ein, wenn sich etwas geändert hat (25 ms,
+   `engine.refresh_devices`): Ein Mikrofon, das später angesteckt oder in eine Dockingstation gestellt wird, gilt ab
+   dem nächsten Diktat. Fehlt das gewählte Mikrofon, nimmt das Standardgerät auf, und die App sagt es: beim Diktat per
+   Taste einmal, auf der Seite Aufnahme bei jeder Aufnahme.
 3. **Sprachmodell**: primeline-Parakeet (NVIDIA Parakeet TDT 0.6B, auf Deutsch nachtrainiert, CC BY 4.0) als ONNX.
    Der Encoder ist auf 8 Bit gekürzt (je Kanal, 840 MB), Decoder und Joint 69 MB.
 4. **Dekodieren** (`beam.py`): Acht Lesarten laufen nebeneinander. Eine Lesart, deren entstehendes Wort der Anfang
@@ -514,7 +519,10 @@ Sprachmodell anschließen: auf dem eigenen Rechner oder auf einem Rechner mit Gr
 Fachkorrektur und „Visite & Übergabe“ arbeiten dann, ohne dass Text das Haus verlässt, und ohne Kosten je Anfrage.
 
 Handy als Mikrofon: Die App öffnet einen HTTPS-Server mit eigenem Zertifikat im lokalen Netz. Zugang nur mit einem
-zufälligen Schlüssel aus dem QR-Code. Ab Werk aus.
+zufälligen Schlüssel aus dem QR-Code. Ab Werk aus. Die Seite hält eine Aufnahme nur im Arbeitsspeicher und nur, bis der
+Rechner sie angenommen hat; nimmt er sie nicht an, versucht sie es alle drei Sekunden wieder. Jede Aufnahme trägt eine
+Nummer, damit sie nicht doppelt eingefügt wird, wenn nur die Antwort verloren ging. Wird die Seite geschlossen, ist
+eine noch nicht angenommene Aufnahme weg.
 
 ## 9. Einstellungen
 
@@ -595,7 +603,7 @@ Prüfen:
 | `tests/test_stille.py`, `test_alltag.py`, `test_lernen.py` | Stummschalten und Aufheben, auch nach hartem Abbruch; Grundwortschatz; Lernen aus Verbesserungen |
 | `tests/test_haus.py` | Datei des Hauses: Wortschatz, Wörterbuch und Textbausteine für alle; nachsichtiges Lesen; die Datei legt nichts fest |
 | `tests/test_freigabe.py` | der Satz gegen gesprochene Aufforderungen in jedem Auftrag, Katalog und Auswertung, Länge und abgeschnittene Antworten, Stückliste, Prüfung vor der Freigabe; ohne Netz |
-| `tests/test_robust.py` | beschädigte oder festgehaltene Einstellungsdatei, Diktat trotz Fehler beim Speichern, Diktat während einer Aufnahme, schreibgeschützte Ordner, abgerissene Verbindungen, Wartezeit bei langen Texten, Handy mit altem QR-Code |
+| `tests/test_robust.py` | beschädigte oder festgehaltene Einstellungsdatei, Diktat trotz Fehler beim Speichern, Diktat während einer Aufnahme, schreibgeschützte Ordner, abgerissene Verbindungen, Wartezeit bei langen Texten, Handy als Mikrofon (alter QR-Code, Rechner nimmt nicht an, doppelt geschickt), Mikrofon nach dem Start angesteckt |
 | `tests/test_besprechung.py` | Ton des PCs in der Aufnahme: Abtastrate, Vorrat, Gleichlauf mit dem Mikrofon, Aufnahme mit nachgebildetem Gerät, Weiterlaufen ohne Wiedergabegerät |
 | `LocalScribe.exe --selftest <wav>` | die gepackte App erkennt eine Datei und meldet Dauer und Text |
 
@@ -663,7 +671,8 @@ Modellgröße: Der Encoder mit 8 Bit je Kanal hat 841 MB. Geprüft und verworfen
 - Echte Wörter, die das Sprachmodell für einen Fachbegriff setzt („Disney“ für „Dyspnoe“ bei einem Sprecher), fängt die
   Klangsuche nicht, weil es das Wort gibt. `fach.MISHEARD` ersetzt solche Wörter nur im klinischen Satz; aufgenommen
   ist bisher dieses eine beobachtete Paar. An den neun Diktaten echter Sprecher (Corti) wurde „Dyspnoe“ richtig erkannt.
-- Die Seite für das Handy als Mikrofon ist bisher nur mit simuliertem Mikrofon geprüft.
+- Die Seite für das Handy als Mikrofon ist bisher nur mit simuliertem Mikrofon in Chrome geprüft, auch Anruf und Sperre
+  sind nachgestellt.
 - Ton des PCs: Mit Lautsprechern statt Kopfhörer hört das Mikrofon die anderen ein zweites Mal, leicht versetzt; eine
   Echounterdrückung gibt es nicht. Nachgestellt an sechs erfundenen Aufnahmen weichen dadurch 4 bis 11 % der Wörter
   ab, bei lautem Nachhall mit 180 ms Verzögerung 35 %; das Mikrofon allein kommt auf 11 % (`ERGEBNIS.md`). Mitgelesen werden nur das Standardgerät und das Standard-Kommunikationsgerät von

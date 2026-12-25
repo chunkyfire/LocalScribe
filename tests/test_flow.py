@@ -206,6 +206,9 @@ def keys_check():
             self._frames = []
             return out
 
+        def substitute(self):
+            return False
+
     d.recorder = Mic()
     d.cfg["sounds"] = False
     d.on_start("hold")

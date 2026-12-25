@@ -394,6 +394,10 @@ Rechner. Dort läuft alles wie bei einem Diktat per Taste: erkennen, nachbearbei
   dahinter steht.
 - Der QR-Code enthält ein zufälliges Kürzel. Ohne es liefert der Server weder die Seite noch nimmt er Ton an.
 - Der Ton wird nicht gespeichert und verlässt das eigene Netz nicht.
+- Ist der Rechner gerade nicht erreichbar oder lädt das Sprachmodell noch, bleibt die Aufnahme im Arbeitsspeicher der
+  Seite und geht hinaus, sobald er wieder antwortet; so lange die Seite offen lassen. Nimmt ein Anruf oder die
+  Sperre dem Browser das Mikrofon weg, endet die Aufnahme, und was bis dahin gesprochen ist, kommt an. Nach 14 Minuten
+  teilt die Seite die Aufnahme in der nächsten Sprechpause.
 - Grenzen: Beide Geräte müssen im selben Netz sein und einander erreichen dürfen. Windows fragt beim ersten
   Einschalten nach der Firewall (privates Netz erlauben). Geprüft ist der Server mit einem nachgestellten Telefon
   am selben Rechner, nicht mit vielen Telefonmodellen.

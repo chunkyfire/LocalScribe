@@ -78,9 +78,9 @@ class LongJob(QtCore.QObject):
         device = engine._device_index(self.ctl.cfg.get("microphone"))
         try:
             try:
-                self._open(sd, device, engine.RATE)
+                self._open(device, engine.RATE)
             except Exception:
-                self._open(sd, device, int(sd.query_devices(device, "input")["default_samplerate"]))
+                self._open(device, int(sd.query_devices(device, "input")["default_samplerate"]))
         except Exception:
             self.running = False
             self._pc_off()
@@ -91,11 +91,9 @@ class LongJob(QtCore.QObject):
         threading.Thread(target=self._run, args=(lambda: (None, self._mic_blocks()), self.wav_path),
                          daemon=True).start()
 
-    def _open(self, sd, device, rate):
+    def _open(self, device, rate):
         self._rate = rate
-        self._stream = sd.InputStream(samplerate=rate, channels=1, dtype="float32", device=device,
-                                      blocksize=0, callback=self._callback)
-        self._stream.start()
+        self._stream = engine.open_input(device, rate, self._callback)
 
     def _callback(self, indata, frames, t, status):
         if status:
