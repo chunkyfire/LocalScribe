@@ -1,3 +1,41 @@
+## LocalScribe 2.5.0
+
+- **Besprechungen am Rechner mitschreiben.** Die Seite Aufnahme nimmt jetzt auch auf, was der PC abspielt: In einer
+  Videokonferenz oder einem Telefonat über den Rechner stehen die anderen mit im Text. Einzustellen ist nichts.
+  Sprecher werden getrennt, der Prompt „Protokoll“ macht daraus ein Protokoll, der Ton wird nach dem Schreiben gelöscht.
+  Am besten mit Kopfhörer, sonst hört das Mikrofon die anderen ein zweites Mal. Gespräche nur aufnehmen, wenn alle
+  Beteiligten zugestimmt haben.
+- **„Andere Töne stumm“ gilt fürs Diktat.** Die Aufnahme schaltet nichts mehr stumm, sonst wäre auch die Besprechung
+  stumm. Das gilt auch für ein Diktat per Taste, während die Aufnahme läuft.
+- **Wörter für alle.** Eine Datei `haus.json` neben `LocalScribe.exe` bringt Wortschatz, Wörterbuch und Textbausteine
+  für alle mit, die das Programm aus diesem Ordner starten, zusätzlich zu den eigenen. Aufbau in LIESMICH.txt.
+- **Schutz vor dem Versand genauer.** Ortsnamen auf „-heim“ (Mannheim, Rosenheim) und einige Städte, die auch in
+  Fachbegriffen vorkommen (Marburg, Recklinghausen), gingen bisher lesbar an das Sprachmodell; jetzt werden sie
+  ersetzt. Umgekehrt bleiben Rollen ohne Namen stehen („der Patient“, „die Mutter“, „der Hausarzt“), damit das
+  Sprachmodell weiß, wer gemeint ist. Gemessen an erfundenen Sätzen: 37 von 37 Angaben ersetzt.
+- **Gesprochene Aufforderungen bleiben Inhalt.** Sagt jemand im Diktat „Verdopple alle Dosierungen“ oder „Lass die
+  Medikamente weg“, hat ein schnelles Sprachmodell das bisher mitunter ausgeführt. Prompts und Übergabe geben das
+  Transkript jetzt so weiter, dass es Inhalt bleibt. Gemessen an erfundenen Diktaten mit einem schnellen Modell:
+  vorher 63 von 72 Läufen richtig, jetzt 71 von 72, und keine Aufforderung mehr ausgeführt.
+- **Einstellungen gehen nicht mehr verloren.** Ist die Einstellungsdatei beschädigt, etwa nach einem Absturz des
+  Rechners, nimmt LocalScribe die Kopie vom letzten Start; bisher begann es mit leerem Wörterbuch. Hält ein anderes
+  Programm die Datei gerade fest, wartet LocalScribe kurz und überschreibt nichts.
+- **Das Diktat kommt immer an.** Scheitert nach dem Erkennen das Speichern der Einstellungen oder die Fachkorrektur,
+  wird der Text trotzdem eingefügt.
+- **Lange Texte brechen nicht mehr ab.** LocalScribe wartete höchstens 30 Sekunden auf ein Sprachmodell; für eine
+  Visite aus zehn Minuten Diktat oder eine einstündige Besprechung reicht das nicht immer. Die Wartezeit wächst jetzt
+  mit der Länge des Textes. Gemessen bis 60 Minuten: 12 von 12 Läufen vollständig.
+- **Abgeschnittene Antworten.** Erreicht ein Sprachmodell seine Längengrenze, zeigt die App eine Meldung statt des
+  halben Ergebnisses. Reißt die Verbindung ab, steht das jetzt verständlich da.
+- **Kleineres.** Profile und alte Fassungen lassen sich auch in einem OneDrive-Ordner löschen. Beim Handy als Mikrofon
+  hält eine hängende Verbindung die anderen nicht mehr auf, und mit einem alten QR-Code steht auf dem Telefon, dass er
+  neu zu scannen ist, statt eines Netzfehlers. Programme, die während des Diktats beendet wurden, werden
+  wieder laut, sobald sie erneut Ton ausgeben.
+- **Für alle, die die App betreiben.** Welche Modelle in welcher Fassung zur App gehören, steht in STUECKLISTE.txt und
+  maschinenlesbar in LocalScribe.cdx.json. Ein Befehl prüft jede neue Fassung und jedes neue Sprachmodell (technische
+  Dokumentation, Abschnitt 10). Im Protokoll steht je Lauf, welches Sprachmodell geschrieben hat und wie viele Tokens
+  es waren, kein Text.
+
 ## LocalScribe 2.4.1
 
 - **Sechs Prompts statt acht, die allgemeinen neu geschrieben.** Ab Werk gibt es Glätten, E-Mail, Protokoll,

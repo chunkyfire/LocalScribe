@@ -336,6 +336,14 @@ def restart():
     subprocess.Popen([str(prog / EXE), "--nach-update"], cwd=str(prog), close_fds=True)
 
 
+def _gone(folder: Path) -> None:
+    """Löschen, so weit es geht; was heute liegen bleibt, kommt beim nächsten Start dran."""
+    try:
+        config.drop(folder)
+    except OSError:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def tidy(prog=None) -> list:
     """Ordner älterer Fassungen löschen, aus denen niemand mehr arbeitet. Gibt die gelöschten Nummern zurück.
 
@@ -352,7 +360,7 @@ def tidy(prog=None) -> list:
         if not folder.is_dir():
             continue
         if folder.name.endswith(".weg"):
-            shutil.rmtree(folder, ignore_errors=True)
+            _gone(folder)
             continue
         if not re.fullmatch(r"\d+(\.\d+){1,2}", folder.name) or not keep or number(folder.name) >= keep:
             continue
@@ -363,7 +371,7 @@ def tidy(prog=None) -> list:
             folder.rename(away)
         except OSError:
             continue                                     # wird noch benutzt, oder das Laufwerk erlaubt es nicht
-        shutil.rmtree(away, ignore_errors=True)
+        _gone(away)
         gone.append(folder.name)
     return gone
 

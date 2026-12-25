@@ -295,7 +295,9 @@ def ask(server: dict, text: str, rules: str = "", model: str = "", request=None,
         questions = {k: {**q, "instructions": q["instructions"] + RULE_HINT} for k, q in questions.items()}
     server = dict(server, timeout=min(float(server.get("timeout") or 30), 30))
     body = {"model": (model or MODEL).strip(), "state": state, "questions": questions}
+    start = time.time()
     data = (request or llm._request)(server, "/systemone", body)
+    llm.note(server, body["model"], data, time.time() - start)      # welches Modell geantwortet hat, ins Protokoll
     answers = data.get("answers") if isinstance(data, dict) else None
     if not isinstance(answers, dict) or not answers:
         raise llm.LlmError("Jev hat keine auswertbare Antwort geliefert.")

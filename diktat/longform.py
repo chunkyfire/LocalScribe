@@ -18,7 +18,7 @@ import numpy as np
 from PySide6 import QtCore
 from PySide6.QtCore import Signal
 
-from . import config, engine, korrektor, sprecher
+from . import config, engine, korrektor, pcton, sprecher
 
 log = logging.getLogger("diktat")
 
@@ -39,11 +39,16 @@ class LongJob(QtCore.QObject):
         self.failed = 0             # Stücke, die nicht erkannt werden konnten
         self.speakers = 0           # erkannte Sprecher im letzten Lauf (nur mit „Sprecher trennen“)
         self.overflows = 0          # vom Audiotreiber gemeldete Aussetzer
-        self.last_block = 0.0       # Zeitpunkt des letzten Mikrofon-Blocks (für die Überwachung)
         self._cancel = False
         self._queue = None
         self._stream = None
         self._rate = engine.RATE
+        self._pc = None             # liest mit, was der PC abspielt (pcton.py), sonst None
+
+    @property
+    def hears_pc(self) -> bool:
+        """Nimmt gerade auf, was der PC abspielt?"""
+        return self._pc is not None
 
     # ----- Datei
     def start_file(self, path):
@@ -60,12 +65,16 @@ class LongJob(QtCore.QObject):
                          daemon=True).start()
 
     # ----- Mikrofon
-    def start_recording(self):
-        """Öffnet das Mikrofon; wirft bei Fehlern sofort (im Hauptthread)."""
+    def start_recording(self, pc=False):
+        """Öffnet das Mikrofon; wirft bei Fehlern sofort (im Hauptthread). pc: auch aufnehmen, was der PC abspielt.
+        Gibt Windows diesen Ton nicht her, läuft die Aufnahme mit dem Mikrofon allein."""
         import sounddevice as sd
         self._begin()
         self._live = True
         self._queue = queue.Queue()
+        if pc:
+            self._pc = pcton.Capture()
+            self._pc.start()
         device = engine._device_index(self.ctl.cfg.get("microphone"))
         try:
             try:
@@ -74,8 +83,8 @@ class LongJob(QtCore.QObject):
                 self._open(sd, device, int(sd.query_devices(device, "input")["default_samplerate"]))
         except Exception:
             self.running = False
+            self._pc_off()
             raise
-        self.last_block = time.time()
         folder = config.DIR / config.RECORDINGS
         folder.mkdir(parents=True, exist_ok=True)
         self.wav_path = folder / time.strftime("%Y-%m-%d_%H-%M-%S.wav")
@@ -92,14 +101,15 @@ class LongJob(QtCore.QObject):
         if status:
             self.overflows += 1
         mono = indata[:, 0].copy()
-        self.level = float(np.sqrt(np.mean(mono * mono))) if len(mono) else 0.0
-        self.last_block = time.time()
-        self._queue.put(mono)
-
-    def mic_alive(self) -> bool:
-        """Liefert das Mikrofon noch Ton? (False z. B. nach Abziehen des USB-Mikrofons)"""
-        stream = self._stream
-        return stream is not None and stream.active and time.time() - self.last_block < 2.0
+        level = float(np.sqrt(np.mean(mono * mono))) if len(mono) else 0.0
+        pc = self._pc
+        if pc is None:
+            self._queue.put(mono)
+        else:                        # der Ton des PCs für genau diesen Augenblick, schon in 16 kHz
+            extra = pc.take(max(1, int(len(mono) * engine.RATE / self._rate)))
+            level = max(level, pc.level)
+            self._queue.put((mono, extra))
+        self.level = level
 
     def stop_recording(self):
         """Aufnahme beenden; der Rest wird noch fertig geschrieben."""
@@ -110,9 +120,18 @@ class LongJob(QtCore.QObject):
                 stream.close()
             except Exception:
                 log.exception("Audiostream ließ sich nicht sauber schließen")
+        self._pc_off()
         self.level = 0.0
         if self._queue is not None:
             self._queue.put(None)
+
+    def _pc_off(self):
+        pc, self._pc = self._pc, None
+        if pc is not None:
+            try:
+                pc.stop()
+            except Exception:
+                log.exception("PC-Ton ließ sich nicht sauber schließen")
 
     def _mic_blocks(self):
         """Blöcke vom Mikrofon; schreibt nebenbei die Sicherungsdatei."""
@@ -129,10 +148,16 @@ class LongJob(QtCore.QObject):
                 block = self._queue.get()
                 if block is None:
                     return
+                block, extra = block if isinstance(block, tuple) else (block, None)
                 if self._rate != engine.RATE:
                     n = max(1, int(len(block) * engine.RATE / self._rate))
                     block = np.interp(np.linspace(0, len(block) - 1, n), np.arange(len(block)),
                                       block).astype(np.float32)
+                if extra is not None:            # Mikrofon und Ton des PCs zu einem Kanal
+                    n = min(len(block), len(extra))
+                    block = block.copy()
+                    block[:n] += extra[:n]
+                    np.clip(block, -1.0, 1.0, out=block)
                 if wav is not None:
                     try:
                         wav.writeframes((np.clip(block, -1, 1) * 32767).astype(np.int16).tobytes())

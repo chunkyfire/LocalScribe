@@ -13,6 +13,8 @@ import json
 import logging
 import os
 import shutil
+import stat
+import threading
 import time
 from pathlib import Path
 
@@ -23,7 +25,6 @@ def _dir() -> Path:
     """Der erste Ordner, in den sich schreiben lässt: „daten“ neben dem Programm, wenn es ihn gibt, sonst das
     eigene Windows-Konto. Von sich aus legt die App nie Daten in den Programmordner: Der liegt oft auf einem
     Netzlaufwerk, das sich mehrere teilen, und dort hätten Verlauf und Protokoll ungefragt nichts zu suchen."""
-    import sys
     import tempfile
     from . import ort
     own = ort.root() / PORTABLE if ort.root() else None
@@ -253,8 +254,9 @@ DEFAULTS = {
     "threads": 0,
     "microphone": None,
     "sounds": True,
-    "mute_others": False,         # andere Töne am PC stumm, solange aufgenommen wird (stille.py)
-    "learn_edits": True,          # aus Verbesserungen im eingefügten Text lernen (nachlernen.py); ab Werk an (Cem, 13.12.2026)
+    "mute_others": False,         # andere Töne am PC stumm, solange diktiert wird (stille.py)
+    "system_audio": True,         # Seite Aufnahme: auch aufnehmen, was der PC abspielt (pcton.py; kein Schalter im Fenster)
+    "learn_edits": True,          # aus Verbesserungen im eingefügten Text lernen (nachlernen.py); ab Werk an
     "restore_clipboard": True,
     "trailing_space": True,
     "spoken_punctuation": False,  # „Punkt“, „Komma“, „Doppelpunkt“, „neue Zeile“ als Satzzeichen schreiben
@@ -412,12 +414,64 @@ def purge_recordings(days) -> int:
     return n
 
 
-def load() -> dict:
+GOOD = "config-letzter-start.json"     # Kopie von config.json beim letzten Start, für den Fall, dass sie beschädigt ist
+BROKEN = "config-beschaedigt.json"
+_unread = False               # config.json war beim Start gesperrt: vor dem ersten Schreiben eine Kopie ablegen
+
+
+def _settings():
+    """(gespeicherte Einstellungen oder None, darf config.json gleich neu geschrieben werden?).
+
+    Wörterbuch, Anbieter und Prompts dürfen nicht durch die Werkseinstellung ersetzt werden, nur weil config.json
+    beim Start nicht lesbar ist. Ist sie beschädigt (Stromausfall beim Schreiben), bleibt sie daneben liegen, und es
+    gilt der Stand vom letzten Start, sonst die neueste Sicherung. Hält ein anderes Programm sie nur gerade fest, gilt
+    dasselbe für diesen Lauf, und die Datei bleibt beim Start unangetastet."""
+    global _unread
+    text = None
+    for _ in range(10):
+        try:
+            text = FILE.read_bytes()
+            break
+        except FileNotFoundError:
+            _unread = False
+            return None, True                    # erster Start
+        except OSError:
+            time.sleep(0.1)                      # Virenscanner, Abgleichdienst: gleich noch einmal
+    try:
+        data = json.loads(text.decode("utf-8-sig")) if text is not None else None
+    except ValueError:
+        data = None
+    _unread = text is None
+    if isinstance(data, dict):
+        return data, True
+    if text is not None:
+        logging.error("config.json ist beschädigt; eine Kopie liegt als %s daneben", BROKEN)
+        try:
+            (DIR / BROKEN).write_bytes(text)
+        except OSError:
+            pass
+    folder = DIR / BACKUPS
+    for path in [DIR / GOOD] + sorted(folder.glob("einstellungen-*.json") if folder.is_dir() else [], reverse=True):
+        data = _read(path)
+        if data:
+            logging.warning("Es gelten die Einstellungen aus %s", path.name)
+            return data, text is not None
+    return None, text is not None
+
+
+def load(write: bool = True) -> dict:
+    """Einstellungen lesen und auf den Stand dieser Fassung bringen. write=False: nur lesen, nichts schreiben."""
     DIR.mkdir(parents=True, exist_ok=True)
     cfg = copy.deepcopy(DEFAULTS)
-    if FILE.exists():
+    stored, free = _settings()
+    write = write and free
+    if stored is not None:
+        if write:
+            try:
+                _write(DIR / GOOD, stored)
+            except OSError:
+                pass
         try:
-            stored = json.loads(FILE.read_text(encoding="utf-8-sig"))
             llm = {**cfg["llm"], **(stored.get("llm") or {})}
             cfg.update(stored)
             cfg["llm"] = llm
@@ -469,7 +523,7 @@ def load() -> dict:
             cfg.pop("model", None)
             cfg.pop("model_revision", None)
         except Exception:
-            logging.exception("config.json ist nicht lesbar, nutze Standardwerte")
+            logging.exception("config.json hat unerwartete Einträge; was sich nicht übernehmen ließ, bleibt ab Werk")
     global ACTIVE, OFFLINE, _base
     name, ACTIVE, OFFLINE, _base = str(cfg.get("profile_name") or ""), "", False, {}
     if name and profile_root() is not None:      # gewähltes Profil: seine persönlichen Einstellungen gelten
@@ -479,7 +533,8 @@ def load() -> dict:
         else:
             ACTIVE = name
             cfg.update(fresh)
-    save(cfg)  # neue Schlüssel in die Datei nachtragen
+    if write:
+        save(cfg)  # neue Schlüssel in die Datei nachtragen
     return cfg
 
 
@@ -491,11 +546,37 @@ def _whole() -> dict:
     return data
 
 
+_lock = threading.RLock()     # Fenster und Arbeitsschlange speichern beide
+
+
 def _write(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, path)
+    """JSON erst daneben schreiben, dann umbenennen: So ist die Datei nie halb. Auf diesem Rechner halten Virenscanner
+    und Abgleichdienste sie mitunter kurz fest; dann wird es ein paarmal versucht. Auf Netzlaufwerken nicht: Manche
+    erlauben das Umbenennen nie, dort wartete sonst jedes Speichern."""
+    text = json.dumps(data, indent=2, ensure_ascii=False)
+    with _lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())                 # nach einem Stromausfall steht sonst eine leere Datei da
+        for left in range(5 if DIR in path.parents else 0, -1, -1):
+            try:
+                return os.replace(tmp, path)
+            except PermissionError:
+                if not left:
+                    raise
+                time.sleep(0.05)
+
+
+def drop(folder) -> None:
+    """Einen Ordner samt Inhalt löschen. OneDrive und manche Netzlaufwerke setzen Ordner auf „schreibgeschützt“, und
+    solche löscht Windows erst, wenn das Kennzeichen weg ist. Wirft OSError, wenn etwas liegen bleibt."""
+    def again(fn, path, _):
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+        fn(path)
+    shutil.rmtree(folder, onerror=again)
 
 
 def _read(path):
@@ -510,7 +591,11 @@ def _read(path):
 def save(cfg: dict) -> None:
     """Einstellungen schreiben. Ist ein Profil gewählt, gehen die persönlichen Teile dorthin; in config.json bleibt
     dafür stehen, was vorher zu diesem Rechner gehörte („Dieser Rechner“ bleibt, wie es war)."""
+    global _unread
     DIR.mkdir(parents=True, exist_ok=True)
+    if _unread:
+        shutil.copyfile(FILE, DIR / BROKEN)      # beim Start nicht gelesen: nichts überschreiben, was niemand kennt
+        _unread = False
     if not ACTIVE:
         return _write(FILE, cfg)
     own = _read(FILE) or {}
@@ -538,7 +623,6 @@ ACTIVE = ""                   # Name des gewählten Profils; leer = die Daten di
 OFFLINE = False               # Profilordner gerade nicht erreichbar: Es gilt die Kopie von diesem Rechner
 PROFILE_ROOT = None           # nur für Tests: fester Ordner statt „profile“ neben dem Programm
 _base = {}                    # Stand des Profils beim letzten Lesen oder Schreiben, zum Zusammenführen
-_probe = {}                   # Ordner -> lässt sich dort schreiben? (einmal je Lauf geprüft)
 
 
 class _Gone:
@@ -557,31 +641,6 @@ def profile_root():
     from . import ort
     root = ort.root()
     return root / PROFILES if root else None
-
-
-def _remote(path) -> bool:
-    """Liegt der Ordner auf einem Netzlaufwerk (Freigabe eines Servers oder verbundener Laufwerksbuchstabe)?"""
-    text = str(path)
-    if text.startswith("\\\\"):
-        return True
-    try:
-        import ctypes
-        return ctypes.windll.kernel32.GetDriveTypeW(text[:3]) == 4      # DRIVE_REMOTE
-    except Exception:
-        return False
-
-
-def _writable(folder: Path) -> bool:
-    key = str(folder)
-    if key not in _probe:
-        try:
-            probe = folder / ".schreibtest"
-            probe.write_text("", encoding="utf-8")
-            probe.unlink()
-            _probe[key] = True
-        except OSError:
-            _probe[key] = False
-    return _probe[key]
 
 
 def profiles_on() -> bool:
@@ -694,8 +753,17 @@ def _profile_load(name: str):
             return None
         OFFLINE, _base = True, copy.deepcopy(kept.get("base") or {})
         return copy.deepcopy(kept.get("data") or {})
-    theirs = _read(root / name / PROFILE_FILE)
+    file = root / name / PROFILE_FILE
+    theirs = _read(file)
+    for _ in range(4):
+        if theirs is not None or not file.exists():
+            break
+        time.sleep(0.15)                    # ein anderer Rechner schreibt sie gerade
+        theirs = _read(file)
     if theirs is None:
+        if kept.get("data") and file.exists():       # da, aber nicht lesbar: weiter mit der Kopie von diesem Rechner
+            OFFLINE, _base = True, copy.deepcopy(kept.get("base") or {})
+            return copy.deepcopy(kept["data"])
         return None
     version = int(theirs.get("config_version") or 7)
     theirs = {k: theirs[k] for k in PERSONAL if k in theirs}
@@ -888,7 +956,7 @@ def profile_delete(cfg: dict, name: str) -> Path:
     if name == ACTIVE:
         profile_use(cfg, "")
     try:
-        shutil.rmtree(root / name)
+        drop(root / name)
     except OSError as e:
         raise ValueError(f"Das Profil lässt sich nicht löschen ({e.strerror or e}). Die Sicherung liegt in {kept}.") from e
     for left in (_copy_file(name), DIR / COPIES / name):

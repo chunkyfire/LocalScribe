@@ -10,7 +10,7 @@ import numpy as np
 import sounddevice as sd
 from pathlib import Path
 
-from . import alltag, config, fach
+from . import alltag, config, fach, haus
 
 from .vad import FRAME, Vad
 
@@ -769,14 +769,18 @@ def postprocess(text: str, cfg: dict) -> str:
     text = text.strip()
     if not text:
         return ""
-    for wrong, right in (cfg.get("dictionary") or {}).items():
+    house = haus.get()             # Datei des Hauses: gilt zusätzlich; bei gleichem Eintrag zählt der eigene
+    for wrong, right in {**house.dictionary, **(cfg.get("dictionary") or {})}.items():
         text = re.sub(_phrase(wrong), lambda m, r=right: r, text, flags=re.IGNORECASE)
     if cfg.get("base_dictionary", True) and cfg.get("model_choice", "de") in config.GERMAN:
         # erst die bekannten Fehlschreibungen, dann alles, was wie ein Fachbegriff klingt
-        text = tidy(alltag.correct(fach.correct(apply_base(text), vocabulary=cfg.get("vocabulary"))))
+        own = list(cfg.get("vocabulary") or []) + house.vocabulary if house.vocabulary else cfg.get("vocabulary")
+        text = tidy(alltag.correct(fach.correct(apply_base(text), vocabulary=own)))
     if cfg.get("spoken_punctuation"):
         text = spoken(text)
-    for key, snippet in (cfg.get("snippets") or {}).items():
+    # Textbausteine gelten beim Diktat; die Seite Aufnahme schreibt mit, was gesagt wurde, und gibt keine mit
+    snippets = {**house.snippets, **(cfg["snippets"] or {})} if "snippets" in cfg else {}
+    for key, snippet in snippets.items():
         text = re.sub(_phrase(key) + r"[.,;:!?]?", lambda m, r=snippet: r, text, flags=re.IGNORECASE)
     for key, repl in (cfg.get("commands") or {}).items():
         # "Satz. Neue Zeile. Satz" -> "Satz.\nSatz"

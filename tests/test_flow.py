@@ -30,7 +30,10 @@ class Fake(BaseHTTPRequestHandler):
 
     def do_POST(self):
         req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        body = json.dumps({"choices": [{"message": {"content": "BEARBEITET: " + req["messages"][1]["content"]}}]}).encode()
+        user = req["messages"][1]["content"]
+        if user.startswith("<transkript>\n"):          # so kommt ein Transkript an (llm.guarded)
+            user = user[len("<transkript>\n"):user.index("\n</transkript>")]
+        body = json.dumps({"choices": [{"message": {"content": "BEARBEITET: " + user}}]}).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

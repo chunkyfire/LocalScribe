@@ -11,8 +11,8 @@ Zwei Stufen:
   2. Ein Erkennungsmodell für Namen, Orte und Einrichtungen ohne solche Hinweise (GLiNER multi PII, 293 MB,
      läuft auf der CPU; liegt im Komplettpaket, sonst per Knopf geladen). Ohne das Modell rutscht ein Name ohne
      Anrede („Meier kam heute Nacht“) durch. Deshalb geht ohne das Modell gar nichts an einen fremden Server
-     (blocked): An 17 erfundenen klinischen Sätzen mit 34 persönlichen Angaben ersetzten die Regeln allein rund
-     die Hälfte, beide Stufen zusammen alle 34.
+     (blocked): In 19 erfundenen Sätzen mit 37 persönlichen Angaben ersetzten die Regeln allein rund die Hälfte,
+     beide Stufen zusammen alle 37 (werkzeug/messen/schutz.py).
 
 Medizinische Fachbegriffe bleiben stehen, auch wenn sie wie Namen aussehen (Parkinson, Crohn, Hodgkin).
 Kein Verfahren findet alles: Das ist eine Schutzschicht, kein Beweis der Anonymität.
@@ -73,9 +73,37 @@ PRONOUNS = set("""ich mich mir mein meine meinen meinem meiner du dich dir dein 
 wir uns unser unsere euch euer man jemand niemand jeder jede alle beide""".split())
 GENERIC = re.compile(r"(?:e-?mail|mail|team|station|klinik|krankenhaus|praxis|abteilung|verwaltung|büro|sekretariat|labor|"
                      r"ambulanz|notaufnahme|apotheke|leitung|direktion|haus|heim|"
+                     r"\w*(?:alten|alters|pflege|wohn|senioren|kinder|jugend|studenten|schwestern)heim|"
                      r"\w+(?:abteilung|zimmer|station|dienst|direktion|controlling|verwaltung|leitung|team|büro|sekretariat|"
-                     r"konferenz|besprechung|raum|ambulanz|praxis|klinik|heim|zentrale|stelle|logie|chirurgie|iatrie|medizin|pflege))",
+                     r"konferenz|besprechung|raum|ambulanz|praxis|klinik|zentrale|stelle|logie|chirurgie|iatrie|medizin|pflege))",
                      re.IGNORECASE)                       # auch Fachrichtungen: Radiologie, Unfallchirurgie, Geriatrie
+# Orte, die das Fachlexikon auch als Fachwort kennt (Marburg-Virus, Morbus Recklinghausen), und kurze Ortsnamen, die in
+# der Liste bekannter Wörter (ab fünf Buchstaben) fehlen: Meldet das Modell sie als Ort, sind sie einer.
+TOWNS = set("berlin zürich marburg recklinghausen köln bonn kiel hamm jena gera marl unna wien bern linz graz".split())
+# Rollen statt Namen: „Der Patient“, „die Mutter“, „ein junger Mann“, „Oberarzt der Kardiologie“ hält das Modell für
+# Personen (18 von 20 erfundenen Sätzen am 25.12.2026). Hinter einem Platzhalter wüsste das Sprachmodell nicht mehr, wer
+# was getan hat, und setzte beim Zurückübersetzen „bei Der Patient“ ein. Die Stelle bleibt nur stehen, wenn JEDES Wort
+# darin eine Rolle, ein Gattungswort, ein Artikel oder eines der Eigenschaftswörter unten ist; steht ein Name dabei,
+# wird sie ersetzt. Namen hinter „Herr“, „Frau“ und Titeln finden die Regeln unabhängig davon (auch „Frau Mann“).
+ROLE = re.compile(
+    r"patient(?:en|in|innen)?|m[aä]nn(?:er|es|ern)?|frau(?:en)?|herr(?:n|en)?|damen?|person(?:en)?|kind(?:er|es|ern)?|jungen?|mädchens?|säuglings?|baby|"
+    r"mütter|(?:groß|schwieger|stief)?(?:mutter|vater|eltern|tochter|sohn|sohnes)|töchter|söhnen?|enkel(?:in|kind)?|oma|opa|"
+    r"bruder|brüder|schwestern?|geschwister|ehe(?:mann|mannes|frau|partner|partnerin)|(?:lebens)?partner(?:in)?|"
+    r"lebensgefährt(?:en?|in)|angehörigen?r?|verwandten?r?|bekannten?r?|nachbar(?:n|in|s)?|freund(?:e|en|in|es)?|"
+    r"betreuer(?:in|s)?|bevollmächtigten?r?|\w*(?:arzt|arztes|ärztin|ärztinnen|ärzten?)|doktor|"
+    r"kolleg(?:en?|in|innen)|\w*pfleger(?:in|innen|s)?|(?:pflege|pflegefach|pflegehilfs|fach|hilfs|schreib|lehr|büro|betreuungs|honorar|reinigungs)(?:kraft|kräften?)|\w*sanitäter(?:in|s)?|hebamme|"
+    r"\w*therapeut(?:en|in)?|\w*psycholog(?:en?|in)|bewohner(?:in|innen|n|s)?|gast|gäste|kund(?:en?|in|innen)|"
+    r"lieferant(?:en|in)?|chef(?:in|s)?|(?:team|gruppen|projekt|bereichs|abteilungs|stations|pflegedienst|einsatz|schul|heim)?leiter(?:in|innen|s)?|"
+    r"\w*leitung|\w*führung|geschäftsführer(?:in|s)?|vorstand|"
+    r"\w*mitarbeiter(?:in|innen|n|s)?|mitarbeitenden?r?|\w*assistent(?:en|in)?|sekretärin|azubis?|auszubildenden?r?|"
+    r"praktikant(?:en|in)?|student(?:en|in|innen)?|studierenden?|anrufer(?:in|s)?|teilnehmer(?:in|innen|n)?", re.IGNORECASE)
+SMALL = re.compile(
+    r"d(?:er|ie|as|em|en|es)|(?:k?ein|mein|dein|sein|ihr|unser|eur|euer|dies|jen|jed|all|beid)(?:e[rnms]?|)|und|oder|von|vom|"
+    r"in|im|aus|auf|für|zum|zur|mit|bei|am|an|\d+-?jährigen?[rs]?|"
+    r"(?:jung|alt|älter|klein|groß|weiter|ander|neu|erst|letzt|nächst|früher|ehemalig|männlich|weiblich|betreuend|"
+    r"behandelnd|zuweisend|diensthabend|zuständig|leitend|pflegend|gesetzlich|verantwortlich|schwanger)e[rnms]?")
+NAMESAKE = set("mann freund gast vater bruder kind junge sohn chef leiter".split())     # allein eher ein Nachname
+SURNAME = NAMESAKE | set("arzt kunde partner pfleger schwester opa".split())           # hinter einer Rolle: „Patient Arzt“
 _session = _tok = None
 
 
@@ -153,10 +181,17 @@ def _medical(span: str) -> bool:
 
 
 def _plain(span: str, label: str) -> bool:
-    """Ein Fund des Modells, der niemanden erkennbar macht: Pronomen, „E-Mail“ ohne Adresse, Telefon ohne Ziffer,
-    ein einzelnes Gattungswort als Ort oder Einrichtung."""
+    """Ein Fund des Modells, der niemanden erkennbar macht: Pronomen, Rollen ohne Namen („der Patient“), „E-Mail“ ohne
+    Adresse, Telefon ohne Ziffer, ein einzelnes Gattungswort als Ort oder Einrichtung."""
     words = re.findall(r"[\w-]+", span)
     if words and all(w.lower() in PRONOUNS for w in words):
+        return True
+    if len(words) == 1 and words[0].lower() in NAMESAKE \
+            or any(b.lower() in SURNAME and ROLE.fullmatch(a) for a, b in zip(words, words[1:])):
+        return False
+    if label in ("person", "organization", "location") and any(ROLE.fullmatch(w) for w in words) \
+            and all(ROLE.fullmatch(w) or SMALL.fullmatch(w) or SMALL.fullmatch(w[0].lower() + w[1:]) and i == 0
+                    or GENERIC.fullmatch(w) for i, w in enumerate(words)):
         return True
     if label == "email":
         return "@" not in span
@@ -199,7 +234,8 @@ def find(text: str, model: bool = True, lenient: bool = False):
         try:
             for a, b, label, score in _entities(text):
                 span = text[a:b]
-                if _medical(span) or (label != "person" and re.fullmatch(r"[A-ZÄÖÜ0-9-]{2,6}", span)):
+                town = label in ("address", "location") and span.lower() in TOWNS
+                if (_medical(span) and not town) or (label != "person" and re.fullmatch(r"[A-ZÄÖÜ0-9-]{2,6}", span)):
                     continue                                # Fachbegriffe und Abkürzungen (RIVA, COPD) sind keine Orte
                 if _plain(span, label):
                     continue                                # „ich“, „E-Mail“, „Team“: erkennt niemanden
@@ -207,7 +243,8 @@ def find(text: str, model: bool = True, lenient: bool = False):
                     words = re.findall(r"[A-Za-zÄÖÜäöüß]{4,}", span)
                     if label == "person" and score < 0.6:
                         continue
-                    if label in ("address", "location", "organization") and not all(w.lower() in known for w in words):
+                    if (label in ("address", "location", "organization")
+                            and not all(w.lower() in known or w.lower() in TOWNS for w in words)):
                         continue
                 spans.append((a, b, KIND[label]))
         except Exception:
@@ -253,7 +290,7 @@ class Mask:
 
 MISSING = ("Es wurde nichts gesendet: Für diesen Server ist der Schutz persönlicher Angaben eingeschaltet, aber die "
            "Namenserkennung liegt nicht auf diesem Rechner. Ohne sie würden Namen ohne Anrede lesbar hinausgehen. "
-           "Im Komplettpaket liegt sie bei; sonst unter Einstellungen, LLM, „Namenserkennung laden“.")
+           "Im Komplettpaket liegt sie bei; sonst unter Einstellungen, KI, „Namenserkennung laden“.")
 
 
 def blocked(llm_cfg: dict) -> bool:

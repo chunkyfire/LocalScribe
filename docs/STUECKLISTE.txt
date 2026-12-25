@@ -1,0 +1,95 @@
+Stückliste der Modelle und Bibliotheken: LocalScribe 2.5.0
+============================================================
+Dieselben Angaben maschinenlesbar: LocalScribe.cdx.json (CycloneDX 1.7).
+
+Modelle auf dem Rechner (festgeschrieben)
+-----------------------------------------
+primeline-parakeet-kanal8-1
+  Zweck:      Spracherkennung Deutsch (Parakeet, auf Deutsch nachtrainiert; Gewichte auf 8 Bit gekürzt)
+  Fassung:    primeline-parakeet-kanal8-1
+  Lizenz:     CC-BY-4.0
+  Quelle:     https://github.com/chunkyfire/LocalScribe/releases/download/modell-primeline-1/
+  Im Paket:   im Komplettpaket; sonst beim ersten Start geladen
+  SHA-256:    db59e29a3c1fde6a081bf04965e72bba26cd65be1aee65b064360df8aef468e5  config.json
+  SHA-256:    e713d02c73176e629de49948f755a8e855b4850d4341124088d69adcfbc833c1  decoder_joint-model.int8.onnx
+  SHA-256:    d3183080403232b0db42ba461ec4dc917996811fe689de42492747dc723a10d2  encoder-model.int8.onnx
+  SHA-256:    d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d  vocab.txt
+
+OpenVoiceOS/primeline-parakeet-onnx
+  Zweck:      Ausgangsgewichte der deutschen Spracherkennung (ONNX), aus denen die gekürzte Fassung entstand
+  Fassung:    411093fba73540a11c451841a8e7922c13b0fb00
+  Lizenz:     CC-BY-4.0
+  Quelle:     https://huggingface.co/OpenVoiceOS/primeline-parakeet-onnx
+  Im Paket:   nein
+
+istupakov/parakeet-tdt-0.6b-v3-onnx
+  Zweck:      Spracherkennung in 25 europäischen Sprachen, wahlweise
+  Fassung:    8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce
+  Lizenz:     CC-BY-4.0
+  Quelle:     https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
+  Im Paket:   nein, wird bei Auswahl geladen
+
+greg-gajda/gliner_multi_pii-v1-onnx-q8-emb4
+  Zweck:      erkennt Namen, Orte und Einrichtungen, bevor Text an ein Sprachmodell außerhalb des Rechners geht
+  Fassung:    6f0fb72527ee7b344a9a0071dd10a90f93d45e2e
+  Lizenz:     Apache-2.0
+  Quelle:     https://huggingface.co/greg-gajda/gliner_multi_pii-v1-onnx-q8-emb4
+  Im Paket:   im Komplettpaket; sonst auf Knopfdruck geladen
+
+Wespeaker/wespeaker-voxceleb-resnet34-LM
+  Zweck:      Stimmabdrücke für „Sprecher trennen“
+  Fassung:    f0c48c298fd835726c27956a5d617bad7115627e
+  Lizenz:     CC-BY-4.0
+  Quelle:     https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM
+  Im Paket:   im Komplettpaket; sonst beim ersten Einschalten geladen
+
+pyannote/segmentation-3.0
+  Zweck:      erkennt für „Sprecher trennen“, wer wann spricht (ONNX-Fassung aus sherpa-onnx)
+  Fassung:    3.0
+  Lizenz:     MIT
+  Quelle:     https://huggingface.co/pyannote/segmentation-3.0
+  Im Paket:   ja (diktat/segmentierung.onnx)
+  SHA-256:    220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079
+
+silero-vad
+  Zweck:      erkennt Sprechpausen
+  Fassung:    siehe Prüfsumme
+  Lizenz:     MIT
+  Quelle:     https://github.com/snakers4/silero-vad
+  Im Paket:   ja (diktat/silero_vad.onnx)
+  SHA-256:    1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3
+
+Sprachmodelle bei Anbietern (nicht festgeschrieben)
+---------------------------------------------------
+Ab Werk ist kein Sprachmodell eingeschaltet. Server und Modell wählt, wer die App betreibt; wählbar ist
+jedes Modell des eingetragenen Servers, auch eines im eigenen Netz. Hier stehen nur die Namen, die die App
+selbst nennt. Hinter einem Namen kann der Anbieter das Modell ändern; welches Modell geantwortet hat,
+steht je Lauf im Protokoll (diktat.log). Nutzungsbedingungen und Vereinbarungen zur Auftragsverarbeitung
+schließt der Betreiber mit dem Anbieter; sie stehen nicht in dieser Stückliste.
+
+api.noirdoc.de   gemini-3.1-flash-lite              Auswahlliste für Prompts; Fachkorrektur
+api.noirdoc.de   gemini-3.8-flash                   Auswahlliste für Prompts
+api.noirdoc.de   gemini-4-hydrogen                  Auswahlliste für Prompts
+api.noirdoc.de   openai/gpt-oss-120b                Auswahlliste für Prompts
+openrouter.ai    google/gemini-3.1-flash-lite       Auswahlliste für Prompts; Fachkorrektur
+openrouter.ai    google/gemini-3.1-pro-preview      Auswahlliste für Prompts; Übergabe (wählbar)
+openrouter.ai    google/gemini-3.6-flash            Übergabe (wählbar)
+openrouter.ai    google/gemini-3.8-flash            Auswahlliste für Prompts; Übergabe (Vorgabe)
+openrouter.ai    google/gemini-4-hydrogen           Auswahlliste für Prompts
+openrouter.ai    ~typesafe/jev-latest               Ersteinschätzung in der Übergabe (experimentell); Zeiger auf die jeweils neueste Fassung
+
+Bibliotheken
+------------
+onnx-asr         0.12.0       MIT                        führt das Sprachmodell aus
+onnxruntime      1.32.0       MIT                        Rechenkern
+numpy            2.4.6        BSD-3-Clause               Rechnen mit Audiodaten
+PySide6          6.12.0       LGPL-3.0-only              Oberfläche (Qt)
+av               18.1.0       BSD-3-Clause               liest Audio- und Videodateien (PyAV mit FFmpeg; FFmpeg in den fertigen Paketen GPL-3.0)
+sounddevice      0.5.6        MIT                        Mikrofon (PortAudio)
+pynput           1.8.2        LGPL-3.0-only              Tastenkürzel, Einfügen
+keyring          25.7.0       MIT                        API-Schlüssel in der Windows-Anmeldeinformationsverwaltung
+huggingface_hub  2.4.0        Apache-2.0                 lädt Modelle
+certifi          2026.10.23   MPL-2.0                    Zertifikatsliste für den Modell-Download
+tokenizers       0.23.3       Apache-2.0                 zerlegt Text für die Namenserkennung
+cryptography     50.0.2       Apache-2.0 OR BSD-3-Clause Zertifikat für „Handy als Mikrofon“
+segno            1.6.6        BSD-3-Clause               zeichnet den QR-Code

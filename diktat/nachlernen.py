@@ -218,14 +218,11 @@ class Reader:
         """Das Feld mit dem Cursor, oder None (eigenes Fenster, Kennwortfeld, nichts)."""
         return self._usable(self._out(self.uia.value, 8))
 
-    def from_handle(self, hwnd):
-        return self._usable(self._out(self.uia.value, 6, self.c.c_void_p(hwnd), types=(self.c.c_void_p,)), own=True)
-
-    def _usable(self, element, own=False):
+    def _usable(self, element):
         if not element:
             return None
         try:
-            if (self._int(element, 20) == os.getpid() and not own) or self._int(element, 35):
+            if self._int(element, 20) == os.getpid() or self._int(element, 35):
                 self.release(element)
                 return None
         except OSError:

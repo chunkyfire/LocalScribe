@@ -1,0 +1,948 @@
+{
+ "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.7",
+ "serialNumber": "urn:uuid:a0e0a4d0-f981-ec5d-0199-826bdbf74b0c",
+ "version": 1,
+ "metadata": {
+  "component": {
+   "type": "application",
+   "bom-ref": "localscribe",
+   "name": "LocalScribe",
+   "version": "2.5.0",
+   "licenses": [
+    {
+     "license": {
+      "id": "GPL-3.0-or-later"
+     }
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/chunkyfire/LocalScribe"
+    }
+   ]
+  }
+ },
+ "components": [
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "modell:spracherkennung-de",
+   "name": "primeline-parakeet-kanal8-1",
+   "version": "primeline-parakeet-kanal8-1",
+   "description": "Spracherkennung Deutsch (Parakeet, auf Deutsch nachtrainiert; Gewichte auf 8 Bit gekürzt)",
+   "modelCard": {
+    "modelParameters": {
+     "task": "automatic-speech-recognition"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "auf dem Rechner"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "ja: Name der Veröffentlichung und SHA-256 je Datei"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "im Komplettpaket; sonst beim ersten Start geladen"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "CC-BY-4.0"
+     }
+    }
+   ],
+   "supplier": {
+    "name": "primeline / NVIDIA"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/chunkyfire/LocalScribe/releases/download/modell-primeline-1/"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "modell:spracherkennung-de/config.json",
+     "name": "config.json",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "db59e29a3c1fde6a081bf04965e72bba26cd65be1aee65b064360df8aef468e5"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "modell:spracherkennung-de/decoder_joint-model.int8.onnx",
+     "name": "decoder_joint-model.int8.onnx",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "e713d02c73176e629de49948f755a8e855b4850d4341124088d69adcfbc833c1"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "modell:spracherkennung-de/encoder-model.int8.onnx",
+     "name": "encoder-model.int8.onnx",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "d3183080403232b0db42ba461ec4dc917996811fe689de42492747dc723a10d2"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "modell:spracherkennung-de/vocab.txt",
+     "name": "vocab.txt",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "modell:spracherkennung-de-quelle",
+   "name": "OpenVoiceOS/primeline-parakeet-onnx",
+   "version": "411093fba73540a11c451841a8e7922c13b0fb00",
+   "description": "Ausgangsgewichte der deutschen Spracherkennung (ONNX), aus denen die gekürzte Fassung entstand",
+   "modelCard": {
+    "modelParameters": {
+     "task": "automatic-speech-recognition"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "auf dem Rechner"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "ja: Revision"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "CC-BY-4.0"
+     }
+    }
+   ],
+   "supplier": {
+    "name": "primeline / NVIDIA"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://huggingface.co/OpenVoiceOS/primeline-parakeet-onnx"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "modell:spracherkennung-mehrsprachig",
+   "name": "istupakov/parakeet-tdt-0.6b-v3-onnx",
+   "version": "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
+   "description": "Spracherkennung in 25 europäischen Sprachen, wahlweise",
+   "modelCard": {
+    "modelParameters": {
+     "task": "automatic-speech-recognition"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "auf dem Rechner"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "ja: Revision"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein, wird bei Auswahl geladen"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "CC-BY-4.0"
+     }
+    }
+   ],
+   "supplier": {
+    "name": "NVIDIA"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "modell:namenserkennung",
+   "name": "greg-gajda/gliner_multi_pii-v1-onnx-q8-emb4",
+   "version": "6f0fb72527ee7b344a9a0071dd10a90f93d45e2e",
+   "description": "erkennt Namen, Orte und Einrichtungen, bevor Text an ein Sprachmodell außerhalb des Rechners geht",
+   "modelCard": {
+    "modelParameters": {
+     "task": "token-classification"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "auf dem Rechner"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "ja: Revision"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "im Komplettpaket; sonst auf Knopfdruck geladen"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://huggingface.co/greg-gajda/gliner_multi_pii-v1-onnx-q8-emb4"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "modell:stimmabdruck",
+   "name": "Wespeaker/wespeaker-voxceleb-resnet34-LM",
+   "version": "f0c48c298fd835726c27956a5d617bad7115627e",
+   "description": "Stimmabdrücke für „Sprecher trennen“",
+   "modelCard": {
+    "modelParameters": {
+     "task": "speaker-verification"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "auf dem Rechner"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "ja: Revision"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "im Komplettpaket; sonst beim ersten Einschalten geladen"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "CC-BY-4.0"
+     }
+    }
+   ],
+   "supplier": {
+    "name": "WeSpeaker"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "modell:sprechersegmente",
+   "name": "pyannote/segmentation-3.0",
+   "version": "3.0",
+   "description": "erkennt für „Sprecher trennen“, wer wann spricht (ONNX-Fassung aus sherpa-onnx)",
+   "modelCard": {
+    "modelParameters": {
+     "task": "voice-activity-detection"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "auf dem Rechner"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "ja: Datei im Paket, SHA-256"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "ja (diktat/segmentierung.onnx)"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "supplier": {
+    "name": "CNRS"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://huggingface.co/pyannote/segmentation-3.0"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "modell:sprechpausen",
+   "name": "silero-vad",
+   "description": "erkennt Sprechpausen",
+   "modelCard": {
+    "modelParameters": {
+     "task": "voice-activity-detection"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "auf dem Rechner"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "ja: Datei im Paket, SHA-256"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "ja (diktat/silero_vad.onnx)"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "supplier": {
+    "name": "Silero"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://github.com/snakers4/silero-vad"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "sprachmodell:api.noirdoc.de/gemini-3.1-flash-lite",
+   "name": "gemini-3.1-flash-lite",
+   "description": "Auswahlliste für Prompts; Fachkorrektur",
+   "modelCard": {
+    "modelParameters": {
+     "task": "text-generation"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "beim Anbieter (api.noirdoc.de)"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "nein: Name beim Anbieter; welches Modell dahinter antwortet, steht je Lauf im Protokoll"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein"
+    }
+   ],
+   "supplier": {
+    "name": "api.noirdoc.de"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://api.noirdoc.de"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "sprachmodell:api.noirdoc.de/gemini-3.8-flash",
+   "name": "gemini-3.8-flash",
+   "description": "Auswahlliste für Prompts",
+   "modelCard": {
+    "modelParameters": {
+     "task": "text-generation"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "beim Anbieter (api.noirdoc.de)"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "nein: Name beim Anbieter; welches Modell dahinter antwortet, steht je Lauf im Protokoll"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein"
+    }
+   ],
+   "supplier": {
+    "name": "api.noirdoc.de"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://api.noirdoc.de"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "sprachmodell:api.noirdoc.de/gemini-4-hydrogen",
+   "name": "gemini-4-hydrogen",
+   "description": "Auswahlliste für Prompts",
+   "modelCard": {
+    "modelParameters": {
+     "task": "text-generation"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "beim Anbieter (api.noirdoc.de)"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "nein: Name beim Anbieter; welches Modell dahinter antwortet, steht je Lauf im Protokoll"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein"
+    }
+   ],
+   "supplier": {
+    "name": "api.noirdoc.de"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://api.noirdoc.de"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "sprachmodell:api.noirdoc.de/openai/gpt-oss-120b",
+   "name": "openai/gpt-oss-120b",
+   "description": "Auswahlliste für Prompts",
+   "modelCard": {
+    "modelParameters": {
+     "task": "text-generation"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "beim Anbieter (api.noirdoc.de)"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "nein: Name beim Anbieter; welches Modell dahinter antwortet, steht je Lauf im Protokoll"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein"
+    }
+   ],
+   "supplier": {
+    "name": "api.noirdoc.de"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://api.noirdoc.de"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "sprachmodell:openrouter.ai/google/gemini-3.1-flash-lite",
+   "name": "google/gemini-3.1-flash-lite",
+   "description": "Auswahlliste für Prompts; Fachkorrektur",
+   "modelCard": {
+    "modelParameters": {
+     "task": "text-generation"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "beim Anbieter (openrouter.ai)"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "nein: Name beim Anbieter; welches Modell dahinter antwortet, steht je Lauf im Protokoll"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein"
+    }
+   ],
+   "supplier": {
+    "name": "openrouter.ai"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://openrouter.ai"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "sprachmodell:openrouter.ai/google/gemini-3.1-pro-preview",
+   "name": "google/gemini-3.1-pro-preview",
+   "description": "Auswahlliste für Prompts; Übergabe (wählbar)",
+   "modelCard": {
+    "modelParameters": {
+     "task": "text-generation"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "beim Anbieter (openrouter.ai)"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "nein: Name beim Anbieter; welches Modell dahinter antwortet, steht je Lauf im Protokoll"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein"
+    }
+   ],
+   "supplier": {
+    "name": "openrouter.ai"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://openrouter.ai"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "sprachmodell:openrouter.ai/google/gemini-3.6-flash",
+   "name": "google/gemini-3.6-flash",
+   "description": "Übergabe (wählbar)",
+   "modelCard": {
+    "modelParameters": {
+     "task": "text-generation"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "beim Anbieter (openrouter.ai)"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "nein: Name beim Anbieter; welches Modell dahinter antwortet, steht je Lauf im Protokoll"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein"
+    }
+   ],
+   "supplier": {
+    "name": "openrouter.ai"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://openrouter.ai"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "sprachmodell:openrouter.ai/google/gemini-3.8-flash",
+   "name": "google/gemini-3.8-flash",
+   "description": "Auswahlliste für Prompts; Übergabe (Vorgabe)",
+   "modelCard": {
+    "modelParameters": {
+     "task": "text-generation"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "beim Anbieter (openrouter.ai)"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "nein: Name beim Anbieter; welches Modell dahinter antwortet, steht je Lauf im Protokoll"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein"
+    }
+   ],
+   "supplier": {
+    "name": "openrouter.ai"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://openrouter.ai"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "sprachmodell:openrouter.ai/google/gemini-4-hydrogen",
+   "name": "google/gemini-4-hydrogen",
+   "description": "Auswahlliste für Prompts",
+   "modelCard": {
+    "modelParameters": {
+     "task": "text-generation"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "beim Anbieter (openrouter.ai)"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "nein: Name beim Anbieter; welches Modell dahinter antwortet, steht je Lauf im Protokoll"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein"
+    }
+   ],
+   "supplier": {
+    "name": "openrouter.ai"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://openrouter.ai"
+    }
+   ]
+  },
+  {
+   "type": "machine-learning-model",
+   "bom-ref": "sprachmodell:openrouter.ai/~typesafe/jev-latest",
+   "name": "~typesafe/jev-latest",
+   "description": "Ersteinschätzung in der Übergabe (experimentell); Zeiger auf die jeweils neueste Fassung",
+   "modelCard": {
+    "modelParameters": {
+     "task": "text-generation"
+    }
+   },
+   "properties": [
+    {
+     "name": "localscribe:ort",
+     "value": "beim Anbieter (openrouter.ai)"
+    },
+    {
+     "name": "localscribe:festgeschrieben",
+     "value": "nein: Name beim Anbieter; welches Modell dahinter antwortet, steht je Lauf im Protokoll"
+    },
+    {
+     "name": "localscribe:im_paket",
+     "value": "nein"
+    }
+   ],
+   "supplier": {
+    "name": "openrouter.ai"
+   },
+   "externalReferences": [
+    {
+     "type": "distribution",
+     "url": "https://openrouter.ai"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:onnx-asr",
+   "name": "onnx-asr",
+   "description": "führt das Sprachmodell aus",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "version": "0.12.0",
+   "purl": "pkg:pypi/onnx-asr@0.12.0"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:onnxruntime",
+   "name": "onnxruntime",
+   "description": "Rechenkern",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "version": "1.32.0",
+   "purl": "pkg:pypi/onnxruntime@1.32.0"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:numpy",
+   "name": "numpy",
+   "description": "Rechnen mit Audiodaten",
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "version": "2.4.6",
+   "purl": "pkg:pypi/numpy@2.4.6"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:PySide6",
+   "name": "PySide6",
+   "description": "Oberfläche (Qt)",
+   "licenses": [
+    {
+     "license": {
+      "id": "LGPL-3.0-only"
+     }
+    }
+   ],
+   "version": "6.12.0",
+   "purl": "pkg:pypi/pyside6@6.12.0"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:av",
+   "name": "av",
+   "description": "liest Audio- und Videodateien (PyAV mit FFmpeg; FFmpeg in den fertigen Paketen GPL-3.0)",
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "version": "18.1.0",
+   "purl": "pkg:pypi/av@18.1.0"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:sounddevice",
+   "name": "sounddevice",
+   "description": "Mikrofon (PortAudio)",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "version": "0.5.6",
+   "purl": "pkg:pypi/sounddevice@0.5.6"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:pynput",
+   "name": "pynput",
+   "description": "Tastenkürzel, Einfügen",
+   "licenses": [
+    {
+     "license": {
+      "id": "LGPL-3.0-only"
+     }
+    }
+   ],
+   "version": "1.8.2",
+   "purl": "pkg:pypi/pynput@1.8.2"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:keyring",
+   "name": "keyring",
+   "description": "API-Schlüssel in der Windows-Anmeldeinformationsverwaltung",
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "version": "25.7.0",
+   "purl": "pkg:pypi/keyring@25.7.0"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:huggingface_hub",
+   "name": "huggingface_hub",
+   "description": "lädt Modelle",
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "version": "2.4.0",
+   "purl": "pkg:pypi/huggingface-hub@2.4.0"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:certifi",
+   "name": "certifi",
+   "description": "Zertifikatsliste für den Modell-Download",
+   "licenses": [
+    {
+     "license": {
+      "id": "MPL-2.0"
+     }
+    }
+   ],
+   "version": "2026.10.23",
+   "purl": "pkg:pypi/certifi@2026.10.23"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:tokenizers",
+   "name": "tokenizers",
+   "description": "zerlegt Text für die Namenserkennung",
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "version": "0.23.3",
+   "purl": "pkg:pypi/tokenizers@0.23.3"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:cryptography",
+   "name": "cryptography",
+   "description": "Zertifikat für „Handy als Mikrofon“",
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR BSD-3-Clause"
+    }
+   ],
+   "version": "50.0.2",
+   "purl": "pkg:pypi/cryptography@50.0.2"
+  },
+  {
+   "type": "library",
+   "bom-ref": "bibliothek:segno",
+   "name": "segno",
+   "description": "zeichnet den QR-Code",
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "version": "1.6.6",
+   "purl": "pkg:pypi/segno@1.6.6"
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "localscribe",
+   "dependsOn": [
+    "modell:spracherkennung-de",
+    "modell:spracherkennung-de-quelle",
+    "modell:spracherkennung-mehrsprachig",
+    "modell:namenserkennung",
+    "modell:stimmabdruck",
+    "modell:sprechersegmente",
+    "modell:sprechpausen",
+    "sprachmodell:api.noirdoc.de/gemini-3.1-flash-lite",
+    "sprachmodell:api.noirdoc.de/gemini-3.8-flash",
+    "sprachmodell:api.noirdoc.de/gemini-4-hydrogen",
+    "sprachmodell:api.noirdoc.de/openai/gpt-oss-120b",
+    "sprachmodell:openrouter.ai/google/gemini-3.1-flash-lite",
+    "sprachmodell:openrouter.ai/google/gemini-3.1-pro-preview",
+    "sprachmodell:openrouter.ai/google/gemini-3.6-flash",
+    "sprachmodell:openrouter.ai/google/gemini-3.8-flash",
+    "sprachmodell:openrouter.ai/google/gemini-4-hydrogen",
+    "sprachmodell:openrouter.ai/~typesafe/jev-latest",
+    "bibliothek:onnx-asr",
+    "bibliothek:onnxruntime",
+    "bibliothek:numpy",
+    "bibliothek:PySide6",
+    "bibliothek:av",
+    "bibliothek:sounddevice",
+    "bibliothek:pynput",
+    "bibliothek:keyring",
+    "bibliothek:huggingface_hub",
+    "bibliothek:certifi",
+    "bibliothek:tokenizers",
+    "bibliothek:cryptography",
+    "bibliothek:segno"
+   ]
+  }
+ ]
+}

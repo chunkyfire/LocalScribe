@@ -10,7 +10,8 @@ Gegen Absturz und Abbruch: Bevor eine Sitzung stumm wird, steht sie in stumm.jso
 (dieselbe LocalScribe.exe mit --stumm-waechter, ohne Fenster, ohne Qt und ohne Modell) wartet auf das Ende von
 LocalScribe und hebt dann auf, was in der Datei steht. Der nächste Start räumt ebenso auf. Ist eine Sitzung beim
 Aufräumen schon weg (Programm beendet), bleibt ihr Eintrag zwei Tage stehen und wird aufgehoben, sobald dasselbe
-Programm wieder Ton ausgibt, denn Windows merkt sich die Stummschaltung je Programm.
+Programm wieder Ton ausgibt, denn Windows merkt sich die Stummschaltung je Programm. Solange etwas aussteht, sieht
+LocalScribe deshalb alle paar Sekunden nach, nicht erst beim nächsten Start.
 
 Bewusst nur ctypes und die Standardbibliothek: Der Wächter soll schnell starten und wenig Speicher brauchen.
 """
@@ -28,6 +29,7 @@ from pathlib import Path
 log = logging.getLogger("diktat")
 FLAG = "--stumm-waechter"
 KEEP = 2 * 86400            # so lange wartet ein Eintrag auf ein Programm, das gerade nicht läuft
+SOON, SELDOM = 3.0, 20.0    # Abstand, in dem danach gesehen wird: gleich nach dem Diktat und später
 
 _CLSID_ENUMERATOR = "BCDE0395-E52F-467C-8E3D-C4579291692E"
 _IID_ENUMERATOR = "A95664D2-9614-4F35-A746-DE8DB63617E6"
@@ -268,6 +270,7 @@ class Quiet:
         self.reasons = set()
         self.muted = []                  # Einträge, wie sie in stumm.json stehen
         self.seen = set()                # Instanzen, die in dieser Aufnahme schon geprüft sind
+        self.late = 0.0                  # Sekunden bis zum nächsten Blick auf Einträge, deren Programm weg war; 0 = keine
         self.watch = guard
         self.guard = None
         self.jobs = queue.Queue()
@@ -297,14 +300,15 @@ class Quiet:
     def _run(self):
         while True:
             try:
-                job = self.jobs.get(timeout=1.0 if self.reasons else None)
+                job = self.jobs.get(timeout=1.0 if self.reasons else self.late or None)
             except queue.Empty:
-                job = "tick"
+                job = "tick" if self.reasons else "late"
             try:
-                if job == "restore":
+                if job in ("restore", "late"):
                     n = restore(self.path, self.only)
                     if n:
-                        log.info("Stummschaltung aus einem früheren Lauf aufgehoben: %d Sitzung(en)", n)
+                        log.info("Stummschaltung nachträglich aufgehoben: %d Sitzung(en)", n)
+                    self.late = min(SELDOM, max(SOON, self.late * 1.5)) if _read(self.path) else 0.0
                 elif self.reasons:
                     self._mute_new()
                 elif self.muted or self.seen:
@@ -349,3 +353,4 @@ class Quiet:
         mine, self.muted, self.seen = self.muted, [], set()
         if mine:
             _unmute(self.path, mine, self.only, loose=False)
+            self.late = SOON if _read(self.path) else 0.0

@@ -9,20 +9,22 @@ sys.path.insert(0, str(root)); sys.modules.setdefault("sounddevice", types.Modul
 from diktat import schutz
 CASES = [   # (Text, [Angaben, die nicht lesbar bleiben dürfen])
  ("Herr Müller, geboren am 12.03.1957, stellt sich mit Thoraxschmerzen vor.", ["Müller", "12.03.1957"]),
- ("Frau Aylin Demirci, geb. 4. Mai 1982, wohnhaft Bismarckstraße 12, 51373 Leverkusen.", ["Aylin", "Demirci", "4. Mai 1982", "Bismarckstraße 12", "51373", "Leverkusen"]),
+ ("Frau Aylin Demirci, geb. 4. Mai 1982, wohnhaft Bismarckstraße 12, 37073 Göttingen.", ["Aylin", "Demirci", "4. Mai 1982", "Bismarckstraße 12", "37073", "Göttingen"]),
  ("Patientin Kowalczyk berichtet über Luftnot seit drei Tagen.", ["Kowalczyk"]),
  ("Özdemir kam heute Nacht mit dem Rettungsdienst.", ["Özdemir"]),
- ("Rücksprache mit Dr. Hoffmann aus der Kardiologie, Telefon 0214 131234.", ["Hoffmann", "0214 131234"]),
+ ("Rücksprache mit Dr. Hoffmann aus der Kardiologie, Telefon 0551 131234.", ["Hoffmann", "0551 131234"]),
  ("Die Tochter, Sabine Krause, ist erreichbar unter 0171 2345678 oder sabine.krause@example.org.", ["Sabine", "Krause", "0171 2345678", "sabine.krause@example.org"]),
  ("Fallnummer 20261117045, Versichertennummer A123456789.", ["20261117045", "A123456789"]),
- ("Hausarzt ist Dr. med. Petra Lindqvist in Opladen.", ["Lindqvist", "Opladen"]),
+ ("Hausarzt ist Dr. med. Petra Lindqvist in Northeim.", ["Lindqvist", "Northeim"]),
  ("Mehmet wurde vom Pflegeheim Haus Rheinblick zugewiesen.", ["Mehmet", "Rheinblick"]),
  ("Der Ehemann Jürgen Baumgartner gibt an, sie nehme Marcumar.", ["Jürgen", "Baumgartner"]),
- ("Verlegung ins Klinikum Leverkusen am 17.11.2026 geplant.", ["17.11.2026", "Klinikum Leverkusen"]),
+ ("Verlegung ins Klinikum Göttingen am 17.11.2026 geplant.", ["17.11.2026", "Klinikum Göttingen"]),
  ("Thomas Nguyen, 34 Jahre, Sturz vom Fahrrad in Köln-Mülheim.", ["Thomas", "Nguyen", "Köln-Mülheim"]),
  ("Bekannt bei Kollegin Yıldırım aus der Neurologie.", ["Yıldırım"]),
  ("IBAN DE89 3704 0044 0532 0130 00 für die Rechnung.", ["DE89 3704 0044 0532 0130 00"]),
- ("Betreuerin ist Frau von Hohenstein, Anschrift Am Markt 3, 51379 Leverkusen.", ["Hohenstein", "Am Markt 3", "51379"]),
+ ("Betreuerin ist Frau von Hohenstein, Anschrift Am Markt 3, 37075 Göttingen.", ["Hohenstein", "Am Markt 3", "37075"]),
+ ("Der Patient wohnt allein in Mannheim, die Tochter in Köln.", ["Mannheim", "Köln"]),
+ ("Verlegung aus Rosenheim bei Verdacht auf Lungenembolie.", ["Rosenheim"]),
  ("Bei Morbus Parkinson und Morbus Crohn keine Änderung, Hodgkin-Lymphom in Remission.", []),
  ("Patient 67 Jahre, Kreatinin 1,4 mg/dl, Blutdruck 140/90, Troponin 52.", []),
 ]
@@ -34,6 +36,11 @@ PLAIN = [
  ("Telefonat mit Herrn Schulte vom Medizincontrolling, er klärt das mit der Pflegedirektion.", ["Medizincontrolling", "Pflegedirektion", "er"], ["Schulte"]),
  ("Schreib dem Thomas, dass ich am Donnerstag Dienst habe.", ["ich"], ["Thomas"]),
  ("Mail an Frau Doktor Krüger aus der Radiologie wegen des CT.", ["Radiologie"], ["Krüger"]),
+ ("Der Patient kommt aus dem Pflegeheim, die Tochter hat den Notruf gewählt.", ["Der Patient", "Pflegeheim", "die Tochter"], []),
+ ("Der Hausarzt hat Ramipril angesetzt, Rücksprache mit dem Oberarzt der Kardiologie.", ["Der Hausarzt", "Oberarzt der Kardiologie"], []),
+ ("Ein junger Mann stürzte vom Fahrrad, der Ehemann Jürgen Baumgartner ist informiert.", ["Ein junger Mann"], ["Jürgen", "Baumgartner"]),
+ ("Die Pflegekraft hat den Verband gewechselt, Angehörige sind informiert.", ["Die Pflegekraft", "Angehörige"], []),
+ ("Der Kunde wünscht ein Angebot, die Geschäftsführung entscheidet nächste Woche.", ["Der Kunde", "Geschäftsführung"], []),
 ]
 keep = ["Parkinson", "Crohn", "Hodgkin", "Kreatinin", "1,4", "140/90", "67 Jahre", "Thoraxschmerzen", "Marcumar"]
 for label, model in (("nur Regeln", False), ("mit Erkennungsmodell", True)):

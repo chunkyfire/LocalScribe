@@ -30,7 +30,7 @@ SYSTEM = ("Du korrigierst Hörfehler der Spracherkennung in deutschen ärztliche
           "gemeinte Wort in richtiger medizinischer Schreibweise. Prüfe jedes Wort der Liste und außerdem jedes "
           "andere Wort, das im medizinischen Zusammenhang keinen Sinn ergibt. Nimm nur Stellen auf, bei denen du "
           "sicher bist, was gemeint ist. Schreibe keine Abkürzungen aus, formuliere nichts um, ergänze nichts, "
-          "ändere keine Zahlen. Wenn nichts zu korrigieren ist, antworte mit {}.")
+          "ändere keine Zahlen. Wenn nichts zu korrigieren ist, antworte mit {}. " + llm.GUARD)
 # kurze Fachwörter und Abkürzungen, die das Lexikon (ab sechs Buchstaben) nicht führt
 SHORT = {"Stent", "Cave", "RIVA", "RCA", "RCX", "GOLD", "STEMI", "NSTEMI", "Sehne", "Ileus", "Lyse", "Shunt", "Ulkus", "Koma", "Tumor", "Aszites", "Ödem", "Sepsis", "Niere", "Leber", "Milz", "Lunge", "Herz"}
 MAX_WORDS = 14          # mehr Verdächtige auf einmal machen die Antwort langsam

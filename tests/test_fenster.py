@@ -13,8 +13,10 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 sys.modules.setdefault("sounddevice", types.ModuleType("sounddevice"))
 from PySide6 import QtWidgets
 
-from diktat import config, llm, schutz, sprecher, visite
+from diktat import config, llm, pcton, schutz, sprecher, visite
 from diktat.ui import Store
+
+pcton.available = lambda: True       # die Aufnahme nimmt auch den Ton des PCs auf, auch wo dieser Test ohne Windows läuft
 
 config.DIR = pathlib.Path(tempfile.mkdtemp())
 config.FILE = config.DIR / "config.json"
@@ -132,6 +134,48 @@ V._rec_look(False)
 V._state()
 settle()
 check("Aufnahme beendet: Knopf wieder Aufnahme, Zeile weg", V.rec.text().strip() == "Aufnahme" and not V.pulse.isVisible())
+
+# Zur Aufnahme gehört auch, was der PC abspielt: ohne Schalter und ohne Nachfrage
+check("Aufnahme: kein Schalter für den Ton des PCs", not hasattr(V.hero, "pc") and not hasattr(V, "pc_bar"))
+started, muted, pc_asked = [], [], []
+pc_exec = QtWidgets.QDialog.exec
+QtWidgets.QDialog.exec = lambda self: pc_asked.append(self.windowTitle()) or 0
+real_start, real_stop, real_mute = V.job.start_recording, V.job.stop_recording, ctl.mute_others
+V.job.start_recording = lambda pc=False: started.append(pc)
+V.job.stop_recording = lambda: None
+ctl.mute_others = lambda reason, on: muted.append((reason, on))
+V._record()
+settle()
+check("Aufnahme: nimmt ohne Nachfrage auch auf, was der PC abspielt, und schaltet deshalb nichts stumm",
+      started == [True] and not pc_asked and ("aufnahme", True) not in muted and V.recording
+      and V.state.text() == "Nimmt auf … Der Text läuft mit.", (started, pc_asked, muted, V.state.text()))
+V._record()
+V._recorded("", 0.0, "")
+settle()
+ctl.cfg["system_audio"] = False                      # nur in der Datei abschaltbar
+started.clear(), muted.clear()
+V._record()
+check("Aufnahme: In der Datei abgeschaltet gilt nur das Mikrofon, und andere Töne werden wie bisher stumm",
+      started == [False] and ("aufnahme", True) in muted, (started, muted))
+V._record()
+V._recorded("", 0.0, "")
+ctl.cfg["system_audio"] = True
+pcton.available = lambda: False
+started.clear()
+V._record()
+check("Aufnahme: Wo es den Ton des PCs nicht gibt, bleibt es beim Mikrofon", started == [False], started)
+V._record()
+V._recorded("", 0.0, "")
+pcton.available = lambda: True
+QtWidgets.QDialog.exec = pc_exec
+V.job.start_recording, V.job.stop_recording, ctl.mute_others = real_start, real_stop, real_mute
+V.info("")
+check("Aufnahme: ab Werk an, kein Schalter in den Einstellungen", config.DEFAULTS["system_audio"] is True
+      and "pc_audio" not in config.DEFAULTS and "pc_audio_ack" not in config.DEFAULTS)
+check("Einstellungen: Stummschalten gilt fürs Diktat",
+      hub.settings.mute.text() == "Andere Töne am PC stumm schalten, solange ich diktiere", hub.settings.mute.text())
+V.refresh()
+settle()
 
 # Auftrag bei fehlender Namenserkennung: laden und danach von selbst weitermachen, keine Fehlermeldung
 state = {"blocked": True}
@@ -637,7 +681,7 @@ check("Profil-Menü: dieser Rechner, anlegen, exportieren, importieren, verwalte
       entries == ["Dr. Sommer  ·  dieser Rechner", "Neues Profil …", "Profil exportieren …", "Profil importieren …",
                   "Profile verwalten …"], entries)
 check("Rundes Zeichen: Anfangsbuchstaben", initials("Cem Özel") == "CÖ" and initials("Station 3 Nacht") == "S3"
-      and initials("cemoe") == "C" and initials("") == "?")
+      and initials("mbeispiel") == "M" and initials("") == "?")
 
 # Reiter Diktat: Ein Klick gilt sofort, ohne Knopf „Speichern“
 hub.show_page(3)

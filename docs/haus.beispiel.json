@@ -1,0 +1,6 @@
+{
+  "_hinweis": "Beispiel. Als haus.json neben LocalScribe.exe legen: Die Einträge gelten dann für alle, die das Programm aus diesem Ordner starten, zusätzlich zu den eigenen. Jedes Feld ist freiwillig.",
+  "wortschatz": ["Musterstadt", "Station 4B", "Dr. Beispiel"],
+  "woerterbuch": {"Vier B": "4B", "Haus A": "Haus Alpha"},
+  "textbausteine": {"Hausstandard Sturz": "Sturzereignis gemäß Hausstandard dokumentiert."}
+}

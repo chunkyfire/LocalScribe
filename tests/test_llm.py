@@ -1,5 +1,6 @@
 """KI-Anbindung gegen einen lokalen Attrappen-Server prüfen (kein echtes Modell nötig)."""
 import json
+import logging
 import pathlib
 import sys
 import threading
@@ -36,13 +37,26 @@ class Fake(BaseHTTPRequestHandler):
         if seen.get("strict") and "reasoning_effort" in req:
             return self._send(400, {"error": "Unknown parameter: reasoning_effort"})
         user = req["messages"][1]["content"]
+        if user.startswith("<transkript>\n"):                      # so kommt ein Transkript an (llm.guarded)
+            user = user[len("<transkript>\n"):user.index("\n</transkript>")]
         if user in ("ohne", "ohne-inhalt", "teile", "kaputt"):        # so antworten manche Server wirklich
             return self._send(200, {"ohne": {"choices": [{"finish_reason": "stop", "index": 0}]},
                                     "ohne-inhalt": {"choices": [{"message": {"role": "assistant"}}]},
                                     "teile": {"choices": [{"message": {"content": [{"type": "text", "text": "Teil A"}]}}]},
                                     "kaputt": {"error": "x"}}[user])
+        if user in CUT:
+            return self._send(200, CUT[user])
         reply = {"leer": "", "denkt": "<think>hm, mal sehen</think>\n Fertig. "}.get(user, "BEARBEITET: " + user)
-        self._send(200, {"choices": [{"message": {"content": reply}}]})
+        self._send(200, {"choices": [{"message": {"content": reply}, "finish_reason": "stop"}], "model": "modell-a-0613",
+                         "usage": {"prompt_tokens": 12, "completion_tokens": 34, "total_tokens": 46}})
+
+
+# Antworten, denen das Ende fehlt oder die der Anbieter zurückhält
+CUT = {"abgeschnitten": {"choices": [{"message": {"content": "Der Brief beginnt und bricht mitten im"}, "finish_reason": "length"}],
+                         "usage": {"prompt_tokens": 9000, "completion_tokens": 4096}},
+       "anbieterwort": {"choices": [{"message": {"content": "Halber Te"}, "finish_reason": "stop", "native_finish_reason": "MAX_TOKENS"}]},
+       "nur-gedacht": {"choices": [{"message": {"content": ""}, "finish_reason": "length"}]},
+       "gefiltert": {"choices": [{"message": {"content": "Der Patient"}, "finish_reason": "content_filter"}]}}
 
 
 server = HTTPServer(("127.0.0.1", 0), Fake)
@@ -50,8 +64,8 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 cfg = {"base_url": f"http://127.0.0.1:{server.server_port}/v1/", "model": "modell-a", "temperature": 0.2, "timeout": 5}
 
 
-def check(name, ok):
-    print("OK  " if ok else "FAIL", name)
+def check(name, ok, extra=""):
+    print("OK  " if ok else "FAIL", name, extra if not ok else "")
     if not ok:
         sys.exit(1)
 
@@ -72,8 +86,9 @@ check("falscher Schlüssel -> 401 verständlich", fails(lambda: llm.list_models(
 out = llm.run(cfg, "Mach es kürzer.", "  Hallo Welt  ", key="")
 check("Antwort kommt zurück", out == "BEARBEITET: Hallo Welt")
 msgs = seen["req"]["messages"]
-check("Anweisung im Systemtext, Transkript getrennt",
-      msgs[0]["role"] == "system" and msgs[0]["content"].endswith("Mach es kürzer.") and msgs[1]["content"] == "Hallo Welt")
+check("Anweisung im Systemtext, Transkript getrennt und zwischen Marken",
+      msgs[0]["role"] == "system" and msgs[0]["content"] == llm.SYSTEM + "Mach es kürzer.\n\n" + llm.CLOSE
+      and msgs[1]["content"] == "<transkript>\nHallo Welt\n</transkript>\n\n" + llm.TAIL)
 check("Modell und Temperatur übergeben", seen["req"]["model"] == "modell-a" and seen["req"]["temperature"] == 0.2)
 check("Denkblock entfernt", llm.run(cfg, "x", "denkt", key="") == "Fertig.")
 check("leere Antwort -> Fehler", fails(lambda: llm.run(cfg, "x", "leer", key=""), "nichts geschrieben"))
@@ -88,6 +103,51 @@ check("Hinweiszeilen am Ende gehören nicht zum Eintrag",
       and llm.split("Nur Text") == ("Nur Text", "") and llm.split("A: Nicht diktiert: mitten\nP: x")[1] == ""
       and llm.split("") == ("", ""))
 check("Antwort ohne choices bleibt ein Formatfehler", fails(lambda: llm.run(cfg, "x", "kaputt", key=""), "unerwartetes Format"))
+
+# abgeschnittene Antworten sind ein Fehler, kein Ergebnis
+check("Längengrenze erreicht: Die halbe Antwort wird nicht als Ergebnis gezeigt",
+      fails(lambda: llm.run(cfg, "x", "abgeschnitten", key=""), "abgeschnitten")
+      and fails(lambda: llm.chat(cfg, "x", "abgeschnitten", key=""), "Längengrenze"))
+check("Auch wenn nur der Anbieter es so nennt (OpenRouter reicht dessen Wort durch)",
+      fails(lambda: llm.run(cfg, "x", "anbieterwort", key=""), "abgeschnitten"))
+check("Hat das Modell bis zur Grenze nur nachgedacht, heißt es abgeschnitten und nicht leer",
+      fails(lambda: llm.run(cfg, "x", "nur-gedacht", key=""), "abgeschnitten")
+      and not fails(lambda: llm.run(cfg, "x", "nur-gedacht", key=""), "nichts geschrieben"))
+check("Vom Anbieter zurückgehalten: ebenfalls ein Fehler", fails(lambda: llm.run(cfg, "x", "gefiltert", key=""), "zurückgehalten"))
+check("Die Meldung sagt, was zu tun ist, in einem Satz mehr", llm.CUT.count(".") == 2 and "Kürzeren Text" in llm.CUT and len(llm.CUT) < 160)
+check("Eine fertige Antwort ohne Angabe zum Ende gilt weiter", llm._end({"choices": [{"message": {"content": "x"}}]}) == ""
+      and llm._end({"choices": [{"finish_reason": "STOP"}]}) == "stop" and llm._end({}) == "" and llm._end({"choices": ["x"]}) == "")
+
+
+# je Lauf im Protokoll: Modell, Server, Tokens, Ende; kein Text
+class Lines(logging.Handler):
+    def __init__(self):
+        super().__init__(logging.INFO)
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(record.getMessage())
+
+
+lines = Lines()
+logging.getLogger("diktat").addHandler(lines)
+logging.getLogger("diktat").setLevel(logging.INFO)
+llm.run(cfg, "Mach es kürzer.", "Geheimer Inhalt des Diktats", key="")
+line = lines.lines[-1]
+check("Protokoll: welches Modell geschrieben hat, an welchem Server, Tokens hinein und heraus, Ende, Dauer",
+      line.startswith("Sprachmodell modell-a (geantwortet hat modell-a-0613) an 127.0.0.1: Eingabe 12 Tokens, Ausgabe 34 Tokens, Ende: stop, ")
+      and line.endswith(" s"), line)
+check("Protokoll: kein Wort aus Diktat, Anweisung oder Antwort", not any(w in " ".join(lines.lines) for w in ("Geheimer", "kürzer", "BEARBEITET")))
+try:
+    llm.run(cfg, "x", "abgeschnitten", key="")
+except llm.LlmError:
+    pass
+check("Protokoll: Auch der abgeschnittene Lauf steht darin, mit seinen Zahlen",
+      "Eingabe 9000 Tokens, Ausgabe 4096 Tokens, Ende: length" in lines.lines[-1], lines.lines[-1])
+llm.chat(cfg, "x", "teile", key="")
+check("Protokoll: Nennt der Server nichts, steht ein Fragezeichen da",
+      "Sprachmodell modell-a an 127.0.0.1: Eingabe ? Tokens, Ausgabe ? Tokens, Ende: ?, " in lines.lines[-1], lines.lines[-1])
+logging.getLogger("diktat").removeHandler(lines)
 check("ohne Modell -> Fehler", fails(lambda: llm.run({**cfg, "model": ""}, "x", "y", key=""), "Kein Modell"))
 check("Server aus -> Fehler", fails(lambda: llm.run({**cfg, "base_url": "http://127.0.0.1:9/v1"}, "x", "y", key=""), "nicht erreichbar"))
 check("Adresse ohne http -> Fehler", fails(lambda: llm.run({**cfg, "base_url": "localhost:1"}, "x", "y", key=""), "http"))

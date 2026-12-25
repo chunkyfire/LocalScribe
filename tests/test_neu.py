@@ -36,10 +36,10 @@ check("Eingeschobener Vokal", engine.postprocess("Moxonoidin", cfg) == "Moxonidi
 check("Wörterbuch greift über Bindestrich",
       engine.postprocess("Set-Implantation", dict(cfg, dictionary={"Set Implantation": "Stentimplantation"})) == "Stentimplantation")
 
-voc = dict(cfg, vocabulary=["RIVA", "Trimbow", "Tresiba", "Brinkkötter"])
-t = engine.postprocess("Stent im Riba, Trimbo und Trossiba, Rücksprache mit Brinkötter. Der Riva ist frei, die Rippe nicht.", voc)
+voc = dict(cfg, vocabulary=["RIVA", "Trimbow", "Tresiba", "Hassenkötter"])
+t = engine.postprocess("Stent im Riba, Trimbo und Trossiba, Rücksprache mit Hassenköter. Der Riva ist frei, die Rippe nicht.", voc)
 check("Eigene Begriffe werden am Klang erkannt",
-      t == "Stent im RIVA, Trimbow und Tresiba, Rücksprache mit Brinkkötter. Der RIVA ist frei, die Rippe nicht.", t)
+      t == "Stent im RIVA, Trimbow und Tresiba, Rücksprache mit Hassenkötter. Der RIVA ist frei, die Rippe nicht.", t)
 check("Ohne eigene Begriffe bleibt es", "Riba" in engine.postprocess("Stent im Riba", cfg))
 
 # ----- Stimmtraining
@@ -384,11 +384,11 @@ check("Überspringen ohne Eingabe stimmt auch", doc == "A  B  ", repr(doc))
 # ---- 0.10.0: Schutz vor dem Versand, diktierte Satzzeichen, Türsteher für große Modelle, Anbieter ----
 from diktat import schutz, llm
 m = schutz.Mask(model=False)
-src = ("Herr Meier, geboren am 12.03.1957, wohnhaft Hauptstraße 12, 51373 Leverkusen. Frau Dr. Schmidt-Kowalski hat angerufen, "
-       "Telefon 0214 131234, Mail anna.schmidt@praxis.de, Fallnummer 20261234567. Patientin Müller klagt über Dyspnoe. "
+src = ("Herr Meier, geboren am 12.03.1957, wohnhaft Hauptstraße 12, 37073 Göttingen. Frau Dr. Schmidt-Kowalski hat angerufen, "
+       "Telefon 0551 131234, Mail anna.schmidt@praxis.de, Fallnummer 20261234567. Patientin Müller klagt über Dyspnoe. "
        "Morbus Parkinson bekannt. Pantoprazol 40 mg 1-0-0, RR 140/90, Limitierung 0-0-90 Grad, Epoetin 4000 IE, Fieber 38,7.")
 hidden = m.hide(src)
-for secret in ["Meier", "12.03.1957", "Hauptstraße", "Leverkusen", "Schmidt", "131234", "anna.schmidt", "20261234567", "Müller"]:
+for secret in ["Meier", "12.03.1957", "Hauptstraße", "Göttingen", "Schmidt", "131234", "anna.schmidt", "20261234567", "Müller"]:
     check(f"Schutz: {secret} verlässt den Rechner nicht", secret not in hidden, hidden)
 for keep in ["Parkinson", "Pantoprazol 40 mg 1-0-0", "RR 140/90", "0-0-90 Grad", "4000 IE", "38,7", "Dyspnoe"]:
     check(f"Schutz: {keep} bleibt lesbar", keep in hidden, hidden)
@@ -412,9 +412,18 @@ check("Schutz: Funde des Modells, die niemanden erkennbar machen, bleiben stehen
       all(schutz._plain(s, k) for s, k in (("ich", "person"), ("mich", "person"), ("E-Mail", "email"), ("Team", "organization"),
                                             ("Stationszimmer", "location"), ("Personalabteilung", "organization"),
                                             ("Radiologie", "organization"), ("Rückruf", "phone number")))
-      and not any(schutz._plain(s, k) for s, k in (("Thomas", "person"), ("Klinikum Leverkusen", "organization"),
-                                                    ("Opladen", "location"), ("Haus Rheinblick", "organization"),
-                                                    ("a@b.de", "email"), ("0214 131234", "phone number"))))
+      and not any(schutz._plain(s, k) for s, k in (("Thomas", "person"), ("Klinikum Göttingen", "organization"),
+                                                    ("Northeim", "location"), ("Mannheim", "address"), ("Haus Rheinblick", "organization"),
+                                                    ("a@b.de", "email"), ("0551 131234", "phone number"))))
+check("Schutz: Rollen ohne Namen bleiben stehen, damit das Sprachmodell weiß, wer gemeint ist",
+      all(schutz._plain(s, "person") for s in ("Der Patient", "Dem Patienten", "die behandelnde Ärztin", "Der Hausarzt", "Oberarzt der Kardiologie",
+                                                "Ein junger Mann", "58-jähriger Patient", "Die Pflegekraft", "Angehörige", "Teamleitung", "ein älterer Herr")))
+check("Schutz: Steht ein Name dabei oder ist das Wort allein eher ein Nachname, wird ersetzt",
+      not any(schutz._plain(s, "person") for s in ("Thomas Mann", "Schwester Maria", "Patientin Kowalczyk", "Der Ehemann Jürgen Baumgartner",
+                                                    "frau baumgartner", "Mehmet", "Freund", "Mann", "Kraft", "Chefarzt Vogel",
+                                                    "Patientin Klein", "Patient Junge", "Patient Arzt", "Patient Vater", "Schleiter", "Klein, Patientin")))
+check("Schutz: Namen, die wie Rollen klingen, finden die Regeln hinter der Anrede",
+      all(n not in schutz.Mask(model=False).hide(t) for t, n in (("Frau Mann kam.", "Mann"), ("Herr Freund kam.", "Freund"), ("Dr. Kraft kam.", "Kraft"))))
 schutz.ready = lambda: True          # ab hier wie mit geladenem Modell; die Tests unten rechnen nur mit Regeln (Mask(model=False))
 check("Name aus mehreren Wörtern hinter der Anrede wird ganz ersetzt",
       "Demirci" not in schutz.Mask(model=False).hide("Frau Aylin Demirci kam heute.") and "Lindqvist" not in schutz.Mask(model=False).hide("Hausarzt ist Dr. med. Petra Lindqvist."))
@@ -646,7 +655,7 @@ _ri = visite.analyse({"llm": {"base_url": "http://localhost:1/v1", "model": "m"}
                      ask=lambda system, user: _seen.update(system=system) or
                      '{"documentation": {"anamnese": "72 J.", "befund": "Atmung: FiO2 0,45"}, "followUpQuestions": []}')
 check("Visite Intensiv: eigener Auftrag, Rahmen im Ergebnis, eigene Überschriften",
-      _seen["system"] == visite.ITS and _ri["frame"] == "its"
+      _seen["system"] == visite.ITS + "\n\n" + llm.GUARD + "\n\n" + llm.CLOSE and _ri["frame"] == "its"
       and visite.letter(_ri) == "Kurzvorstellung und Verlauf:\n72 J.\n\nStatus nach Organsystemen:\nAtmung: FiO2 0,45", visite.letter(_ri))
 check("Visite: Namen der Blöcke je Rahmen", visite.NAMES["its"]["info"] == "Für Angehörige" and visite.NAMES["station"]["brief"] == "Visiteneintrag"
       and dict(visite.sections("zna")) == dict(visite.SECTIONS) and visite.frame_of(None) == "zna")

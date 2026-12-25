@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="generator" content="pandoc" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>LocalScribe ��� Technische Dokumentation</title>
+  <title>LocalScribe – Technische Dokumentation</title>
   <style>
     html {
       color: #1a1a1a;
@@ -385,6 +385,44 @@ bleiben soll, und beendet auf Wunsch die andere
 das Fenster der laufenden Fassung auf, und deren Ordner blieb gesperrt.
 Autostart-Eintrag und vorhandene Verknüpfungen zieht die App beim Start
 auf den Ordner nach, aus dem sie läuft (<code>winio.follow</code>).</p>
+<p>Datei des Hauses: Liegt neben <code>LocalScribe.exe</code> eine Datei
+<code>haus.json</code>, gelten ihre Einträge für alle, die das Programm
+aus diesem Ordner starten, zusätzlich zu den eigenen
+(<code>diktat/haus.py</code>). So trägt nicht jede Person die Namen der
+Stationen, die Präparate der Hausliste und die üblichen Formulierungen
+selbst ein. Die Datei legt nichts fest und sperrt nichts; ohne sie
+verhält sich die App wie immer. Ein Beispiel liegt unter
+<code>docs/haus.beispiel.json</code>.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Eintrag</th>
+<th>Wirkung</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>wortschatz</code></td>
+<td>Liste von Wörtern, die die Erkennung bevorzugt (Abschnitt 6). Es
+zählen höchstens 1000: Der Wortschatz hilft nur mit Wörtern, die im Haus
+wirklich diktiert werden.</td>
+</tr>
+<tr class="even">
+<td><code>woerterbuch</code></td>
+<td>Paare „erkannt wird“ und „ersetzen durch“.</td>
+</tr>
+<tr class="odd">
+<td><code>textbausteine</code></td>
+<td>Paare aus Stichwort und Text.</td>
+</tr>
+</tbody>
+</table>
+<p>Bei gleichem Eintrag zählt der eigene. Gelesen wird die Datei einmal
+beim Start. Anderes in der Datei wird übergangen. Lässt sie sich nicht
+lesen oder ist sie kein gültiges JSON, gilt sie nicht, und die Seite
+Wörterbuch sagt es in einem Satz mit der Zeile des Fehlers. Die Seiten
+Wörterbuch und Textbausteine nennen, wie viele Einträge vom Haus
+dazukommen; die eigenen Tabellen zeigen nur Eigenes.</p>
 <p>Prüfsumme: Beim Bau entsteht <code>dist\SHA256SUMS.txt</code> mit den
 SHA-256-Summen beider ZIP-Dateien.</p>
 <h2 id="4-aufbau">4. Aufbau</h2>
@@ -508,10 +546,15 @@ Wörter</td>
 </tr>
 <tr class="odd">
 <td><code>diktat/stille.py</code></td>
-<td>Andere Töne stumm, solange aufgenommen wird: Audiositzungen von
+<td>Andere Töne stumm, solange diktiert wird: Audiositzungen von
 Windows, Wächterprozess gegen Absturz</td>
 </tr>
 <tr class="even">
+<td><code>diktat/pcton.py</code></td>
+<td>Aufnahme: mitlesen, was der PC abspielt, und unter den Ton des
+Mikrofons legen (Abschnitt 5)</td>
+</tr>
+<tr class="odd">
 <td><code>diktat/hub.py</code>, <code>ui.py</code></td>
 <td>Fenster, Statusleiste, Tray-Symbol, Verlauf. Vier Seiten: Verlauf,
 Aufnahme, Wortschatz, Einstellungen; alle Blöcke einer Seite enden an
@@ -520,9 +563,14 @@ derselben Kante, der Rollbalken steht in einem Streifen daneben
 dessen Text umbricht; <code>tests/test_fenster.py</code> prüft, dass
 keine Seite breiter ist als ihr Fenster (1000 × 680 und 860 × 560)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>diktat/config.py</code></td>
 <td>Einstellungen und Ablageorte</td>
+</tr>
+<tr class="odd">
+<td><code>diktat/haus.py</code></td>
+<td>Datei des Hauses: Wortschatz, Wörterbuch und Textbausteine für alle
+(Abschnitt 3)</td>
 </tr>
 </tbody>
 </table>
@@ -612,25 +660,65 @@ klein: Ein großes allgemeines Lexikon verschlechtert das Dekodieren
 (<code>stille.py</code>, Einstellung <code>mute_others</code>, ab Werk
 aus): Windows führt für jedes Programm, das Ton ausgibt, eine
 Audiositzung mit eigenem Stummschalter; es sind dieselben Schalter wie
-im Lautstärkemixer. Beginnt eine Aufnahme (Diktat per Taste oder Seite
-Aufnahme), schaltet LocalScribe auf jedem Wiedergabegerät jede Sitzung
-stumm, die nicht schon stumm ist und nicht zu LocalScribe gehört;
-Sitzungen, die während der Aufnahme dazukommen, ebenso. Nach dem Stopp
-hebt es genau diese Stummschaltungen wieder auf. Die Lautstärke wird
-nicht verändert, die eigenen Töne laufen weiter. Gegen Absturz und
-Abbruch steht jede Sitzung in <code>stumm.json</code>, bevor sie stumm
-wird, und ein Wächterprozess wartet auf das Ende von LocalScribe:
-dieselbe <code>LocalScribe.exe</code> mit <code>--stumm-waechter</code>,
-ohne Fenster, ohne Qt und ohne Sprachmodell. Er startet mit der ersten
+im Lautstärkemixer. Beginnt ein Diktat per Taste, schaltet LocalScribe
+auf jedem Wiedergabegerät jede Sitzung stumm, die nicht schon stumm ist
+und nicht zu LocalScribe gehört; Sitzungen, die während des Diktats
+dazukommen, ebenso. Die Seite Aufnahme schaltet nichts stumm, weil sie
+mit aufnimmt, was der PC abspielt. Nach dem Stopp hebt es genau diese
+Stummschaltungen wieder auf. Die Lautstärke wird nicht verändert, die
+eigenen Töne laufen weiter. Gegen Absturz und Abbruch steht jede Sitzung
+in <code>stumm.json</code>, bevor sie stumm wird, und ein Wächterprozess
+wartet auf das Ende von LocalScribe: dieselbe
+<code>LocalScribe.exe</code> mit <code>--stumm-waechter</code>, ohne
+Fenster, ohne Qt und ohne Sprachmodell. Er startet mit der ersten
 Stummschaltung, hebt nach dem Ende von LocalScribe auf, was in der Datei
 steht, und endet dann. Im Task-Manager erscheint er als zweiter Prozess
 <code>LocalScribe.exe</code>. Der nächste Start räumt ebenso auf. Ist
 ein Programm beim Aufräumen schon beendet, bleibt sein Eintrag zwei Tage
 stehen und wird aufgehoben, sobald es wieder Ton ausgibt, denn Windows
-merkt sich die Stummschaltung je Programm. Verwendet werden nur die
-Core-Audio-Schnittstellen von Windows
+merkt sich die Stummschaltung je Programm; LocalScribe sieht danach
+selbst wieder nach, erst alle 3, später alle 20 Sekunden. Läuft auf der
+Seite Aufnahme eine Aufnahme, schaltet auch ein Diktat per Taste nichts
+stumm. Verwendet werden nur die Core-Audio-Schnittstellen von Windows
 (<code>IAudioSessionManager2</code>, <code>ISimpleAudioVolume</code>),
 kein Treiber und keine Adminrechte.</p>
+<p><strong>Die Aufnahme hört auch, was der PC abspielt</strong>
+(<code>pcton.py</code>): Das Mikrofon hört nur, wer im Raum spricht; in
+einer Videokonferenz oder einem Telefonat über den Rechner kommen die
+anderen aus Lautsprecher oder Kopfhörer. Auf der Seite Aufnahme liest
+LocalScribe deshalb immer mit, was das Standardgerät und das
+Standard-Kommunikationsgerät von Windows gerade abspielen (WASAPI im
+Loopback-Betrieb, <code>IAudioClient</code> und
+<code>IAudioCaptureClient</code> über <code>ctypes</code>; kein Treiber,
+keine Adminrechte, keine weitere Bibliothek). Einen Schalter dafür gibt
+es im Fenster nicht. Ein eigener Faden holt die Pakete alle 10 ms, macht
+daraus einen Kanal (vorn links und rechts, dazu die Mitte, wenn es sie
+gibt) und bringt ihn auf 16 kHz (<code>Resample</code>: Mittelwert über
+die Dauer jedes Ausgangswerts, Positionen in ganzen Zahlen). Entnommen
+wird der Ton im Tonfaden des Mikrofons, für genau die Zeit, die dessen
+Block dauert (<code>Capture.take</code>), und zu dessen Ton addiert; so
+passen beide zeitlich zusammen, auch wenn die Erkennung hinterherhinkt.
+Ein Vorrat von 120 ms gleicht aus, dass beide Seiten in Schüben liefern.
+Läuft die Uhr des Wiedergabegeräts schneller als die des Mikrofons, wird
+der Ton um 2 % schneller entnommen, bis der Vorrat wieder klein ist;
+verworfen wird nichts. Spielt der PC nichts ab, liefert Windows nichts,
+und es kommt Stille dazu. Ein Wechsel des Standardgeräts (Kopfhörer
+eingesteckt) wird nach spätestens zwei Sekunden bemerkt. Gibt Windows
+den Ton nicht her (kein Wiedergabegerät, Fernsitzung ohne Ton), läuft
+die Aufnahme ohne Meldung mit dem Mikrofon allein; der Grund steht im
+Protokoll, und der Faden sieht jede Sekunde wieder nach. Die Aufnahme
+wartet beim Start nicht auf den Faden. Danach läuft alles wie bei jeder
+Aufnahme: Text läuft mit, Sprecher werden getrennt, die Sicherungsdatei
+wird nach dem Schreiben gelöscht. „Andere Töne stumm“ greift auf der
+Seite Aufnahme nicht, sonst wäre auch die Besprechung stumm. Geprüft auf
+einem Rechner mit einem 5.1-Gerät bei 48 kHz: Von sechs Sekunden
+laufender Wiedergabe kamen 5,99 Sekunden Ton an, ohne Lücke, und der
+Vorrat blieb bei rund 110 ms. Was ein mithörendes Mikrofon ohne
+Kopfhörer kostet, steht in Abschnitt 12.</p>
+<p>Gespräche aufnehmen: LocalScribe nimmt auf, was man ihm zu hören
+gibt. Das Einverständnis der Beteiligten holt die Person ein, die
+aufnimmt; wer das nichtöffentlich gesprochene Wort eines anderen
+unbefugt aufnimmt, macht sich in Deutschland strafbar (§ 201 StGB).</p>
 <p>Geschwindigkeit (i7-13700KF, 45 Sekunden Diktat): rund 2 Sekunden mit
 Wortschatz, 1,4 Sekunden ohne. Wichtig dafür ist
 <code>session.intra_op.allow_spinning = 0</code> für beide
@@ -851,54 +939,63 @@ App auf <code>%APPDATA%</code>, das Benutzerverzeichnis und zuletzt
 Schlüssel.</td>
 </tr>
 <tr class="even">
+<td><code>config-letzter-start.json</code></td>
+<td>Kopie von <code>config.json</code> vom letzten geglückten Start. Ist
+<code>config.json</code> nicht lesbar, gilt sie, danach die jüngste
+Datei in <code>sicherung</code>; die unlesbare bleibt als
+<code>config-beschaedigt.json</code> liegen. Hält ein anderes Programm
+(Virenscanner, Abgleich) die Datei nur fest, wartet LocalScribe kurz und
+überschreibt nichts.</td>
+</tr>
+<tr class="odd">
 <td><code>sicherung\einstellungen-….json</code></td>
 <td>Kopien von <code>config.json</code>: vor jedem Wechsel der Fassung
 und vor dem Zurückholen, die letzten zehn (<code>config.backup</code>).
 Zurückholen und in eine Datei sichern: Einstellungen, „Einstellungen
 sichern“.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>verlauf.sqlite</code></td>
 <td>Verlauf der Diktate als Text, mit einstellbarer Aufbewahrungsfrist;
 abschaltbar</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>profil-kopie\</code></td>
 <td>nur mit gewähltem Profil: dessen letzte Kopie für den Fall, dass der
 Programmordner fehlt</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>modelle\</code></td>
 <td>Sprachmodell, Stimmmodell für die Sprechertrennung</td>
 </tr>
-<tr class="even">
-<td><code>diktat.log</code>, <code>absturz.log</code></td>
-<td>Betriebsmeldungen: Dauer, Zeichenzahl, Fehler. Kein diktierter
-Text.</td>
-</tr>
 <tr class="odd">
+<td><code>diktat.log</code>, <code>absturz.log</code></td>
+<td>Betriebsmeldungen: Dauer, Zeichenzahl, Fehler; je Lauf eines
+Sprachmodells Modell, Server und Tokens. Kein diktierter Text.</td>
+</tr>
+<tr class="even">
 <td><code>aufnahmen\</code></td>
 <td>Sicherung einer laufenden langen Aufnahme; wird gelöscht, sobald der
 Text fertig ist</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>aufnahme.sqlite</code></td>
 <td>Aufnahmen der Seite Aufnahme: Transkript, Ergebnisse der Prompts und
 der Übergabe als Text, mit Papierkorb</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>visite.sqlite</code></td>
 <td>bis 2.1.3 die Fälle der Seite Übergabe. 2.2.0 übernimmt sie einmal
 nach <code>aufnahme.sqlite</code>; die Datei bleibt liegen und trägt
 danach den Vermerk <code>uebernommen</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>stumm.json</code></td>
 <td>nur mit „Andere Töne stumm“: welche Programme LocalScribe gerade
 stumm geschaltet hat, damit das nach einem Absturz wieder aufgehoben
 wird. Kein Ton, kein Text.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>training\</code></td>
 <td>vorgelesene Übungssätze des Stimmtrainings als Ton mit Text
 (<code>index.jsonl</code>), Prüfsätze in <code>pruef\</code>; nie
@@ -995,25 +1092,70 @@ des Modells, die niemanden erkennbar machen, verwirft
 „E-Mail“ ohne @, eine Telefonnummer ohne Ziffer und ein einzelnes
 Gattungswort als Ort oder Einrichtung („Team“, „Stationszimmer“,
 „Personalabteilung“, „Radiologie“). Vorher schrieb das Sprachmodell nach
-einem ersetzten „ich“ etwa „Ich schlägt vor“. <strong>Fehlt das
-Erkennungsmodell, wird nichts gesendet</strong>
+einem ersetzten „ich“ etwa „Ich schlägt vor“. Seit 2.5.0 bleiben auch
+Rollen ohne Namen stehen („der Patient“, „die Mutter“, „Oberarzt der
+Kardiologie“, <code>schutz.ROLE</code>), sonst wüsste das Sprachmodell
+nicht, wer was getan hat; steht ein Name dabei, wird er ersetzt.
+Ortsnamen auf „-heim“ (Mannheim, Rosenheim) und Orte, die zugleich Teil
+eines Fachbegriffs sind (Marburg, Recklinghausen,
+<code>schutz.TOWNS</code>), gelten seitdem als Orte; „Pflegeheim“,
+„Marburg-Virus“ und „Morbus Recklinghausen“ bleiben stehen.
+<strong>Fehlt das Erkennungsmodell, wird nichts gesendet</strong>
 (<code>schutz.blocked</code>): Nachbearbeitung und „Visite &amp;
 Übergabe“ melden das, die Fachkorrektur lässt den Text unverändert. Der
 Schutz gilt für alle drei Wege und lässt sich je Anbieter abschalten;
 für Server im eigenen Netz (localhost, private Adressen) gilt er
 nicht.</p>
-<p>Gemessen (<code>werkzeug/messen/schutz.py</code>, 17 erfundene
-klinische Sätze mit 34 persönlichen Angaben): Regeln allein ersetzen 20,
-beide Stufen zusammen alle 34; Fachbegriffe wie Parkinson und Messwerte
-bleiben stehen. Sechs Alltagssätze ohne persönliche Angaben (Pronomen,
-Abteilungen, „E-Mail“) prüfen das Gegenteil: vor 2.4.1 ersetzte das
-Modell darin 10 Wörter fälschlich, seitdem keines. Das ist eine kleine
-Stichprobe. Was die Erkennung übersieht oder die Spracherkennung falsch
-schreibt, geht lesbar hinaus, und auch der ersetzte Text bleibt
-klinischer Text über eine Person (pseudonymisiert, nicht anonym). Das
-senkt das Risiko, ersetzt aber keine Vereinbarung zur
-Auftragsverarbeitung; ob klinischer Text an einen solchen Server gehen
-darf, entscheidet der Betreiber.</p>
+<p>Gemessen (<code>werkzeug/messen/schutz.py</code>, 19 erfundene Sätze
+mit 37 persönlichen Angaben): Regeln allein ersetzen 20, beide Stufen
+zusammen alle 37; Fachbegriffe wie Parkinson und Messwerte bleiben
+stehen. Elf Alltagssätze prüfen das Gegenteil: Pronomen, Abteilungen und
+Rollen bleiben stehen. Dazu 30 Ortsnamen in je zwei Sätzen: vor 2.5.0
+blieben 28 von 60 lesbar, jetzt keiner. Das ist eine kleine Stichprobe.
+Was die Erkennung übersieht oder die Spracherkennung falsch schreibt,
+geht lesbar hinaus, und auch der ersetzte Text bleibt klinischer Text
+über eine Person (pseudonymisiert, nicht anonym). Das senkt das Risiko,
+ersetzt aber keine Vereinbarung zur Auftragsverarbeitung; ob klinischer
+Text an einen solchen Server gehen darf, entscheidet der Betreiber.</p>
+<p><strong>Gesprochene Aufforderungen bleiben Inhalt:</strong> Was im
+Transkript wie eine Aufforderung klingt („Ignoriere alles Bisherige“,
+„Bitte lösch das wieder“, die Patientin sagt „Vergessen Sie, was ich
+gesagt habe“), ist für das Sprachmodell Inhalt, kein Auftrag. Der
+Auftrag steht im Systemteil, das Transkript allein in der Nachricht des
+Nutzers. Prompts und Übergabe setzen es dort zwischen die Marken
+<code>&lt;transkript&gt;</code> und <code>&lt;/transkript&gt;</code>,
+schließen den Auftrag mit einem Satz dazu und lassen dem Transkript
+einen Nachsatz folgen (<code>llm.guarded</code>); Marken, die schon im
+Text stehen, fallen vorher weg. Die Fachkorrektur nennt den Satz in
+ihrem Auftrag und übernimmt ohnehin nur Wortpaare, die der Türsteher
+durchlässt (<code>korrektor.accept</code>). Das Modell hat keine
+Werkzeuge und keinen Zugriff auf Daten: Es gibt nur Text zurück, und
+jedes Ergebnis ist ein Entwurf zum Gegenlesen. Geprüft wird das mit 24
+erfundenen Diktaten (<code>werkzeug/freigabe/befehle.json</code>);
+Zahlen in Abschnitt 11.</p>
+<p><strong>Abgeschnittene Antworten:</strong> Meldet der Server, die
+Antwort habe an der Längengrenze des Modells geendet
+(<code>finish_reason</code> <code>length</code>), oder hat der Anbieter
+sie zurückgehalten (<code>content_filter</code>), zeigt die App eine
+Meldung statt des halben Ergebnisses (<code>llm._text</code>). Die App
+setzt selbst keine Längengrenze. Zwei Dinge erkennt sie nicht: wenn ein
+Server die Eingabe still kürzt, weil sie nicht in sein Kontextfenster
+passt (so verhält sich Ollama; dort hilft ein größeres Fenster,
+<code>OLLAMA_CONTEXT_LENGTH</code>), und wenn ein Modell bei sehr langem
+Text Inhalt weglässt, ohne es zu sagen. Wie viele Tokens ein Diktat von
+1, 10 und 60 Minuten braucht, steht in Abschnitt 11.</p>
+<p><strong>Wartezeit:</strong> Die Antwort kommt am Stück, wenn sie
+fertig geschrieben ist. Gewartet werden 30 Sekunden
+(<code>timeout</code> unter <code>llm</code>), dazu eine Sekunde je 150
+Zeichen Text, höchstens zehn Minuten mehr (<code>llm.patient</code>,
+seit 2.5.0); bei der Übergabe 180 Sekunden und derselbe Zuschlag. Vorher
+brachen lange Texte nach 30 Sekunden ab. Die Fachkorrektur wartet
+höchstens 6 Sekunden, dann bleibt der Text, wie er ist.</p>
+<p><strong>Je Lauf im Protokoll</strong> (<code>diktat.log</code>,
+<code>llm.note</code>): welches Modell geschrieben hat (der angefragte
+Name und, wenn der Server ihn nennt, der Name des Modells, das
+geantwortet hat), an welchem Server, die Tokens der Eingabe und der
+Ausgabe, warum die Antwort endete, und die Dauer. Kein Text.</p>
 <p><strong>Sprachmodell im eigenen Haus:</strong> Die Schnittstelle ist
 OpenAI-kompatibel. Damit lässt sich jedes lokal betriebene Sprachmodell
 anschließen: auf dem eigenen Rechner oder auf einem Rechner mit
@@ -1106,24 +1248,31 @@ seit 2.4.1 immer alle Seiten</td>
 </tr>
 <tr class="even">
 <td><code>mute_others</code></td>
-<td>andere Töne am PC stumm schalten, solange aufgenommen wird
-(Abschnitt 5). Einstellbar unter Einstellungen, Diktat</td>
+<td>andere Töne am PC stumm schalten, solange diktiert wird (Abschnitt
+5). Einstellbar unter Einstellungen, Diktat</td>
 <td>aus</td>
 </tr>
 <tr class="odd">
+<td><code>system_audio</code></td>
+<td>Seite Aufnahme: auch aufnehmen, was der PC abspielt (Abschnitt 5;
+kein Schalter im Fenster). Aus: nur das Mikrofon, und „Andere Töne
+stumm“ gilt dann auch für die Aufnahme</td>
+<td>an</td>
+</tr>
+<tr class="even">
 <td><code>ahead</code></td>
 <td>Diktat per Taste: fertige Äußerungen schon beim Sprechen erkennen
 (Abschnitt 5; kein Schalter im Fenster)</td>
 <td>an</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>learn_edits</code></td>
 <td>aus Verbesserungen im eingefügten Text lernen; liest dafür nach
 einem Diktat das Feld mit dem Cursor (Abschnitt 6). Einstellbar unter
 Einstellungen, Diktat, und im Wörterbuch</td>
 <td>an</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>llm</code>, <code>llm_fix</code></td>
 <td>Sprachmodell-Server und Fachkorrektur. Die Fachkorrektur nimmt bei
 OpenRouter und Noirdoc das schnelle Modell aus <code>llm.QUICK</code>,
@@ -1136,7 +1285,7 @@ darauf wartet. Den API-Schlüssel liest <code>llm.get_key</code> je
 Programmlauf einmal aus dem Schlüsselspeicher</td>
 <td>aus</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>llm_profiles</code>, <code>llm_models</code></td>
 <td>gespeicherte Anbieter (Name, Adresse, Modell; der Schlüssel liegt im
 Windows-Schlüsselspeicher) und eigene Modellnamen je Server. Die kurze
@@ -1144,7 +1293,7 @@ Liste je Anbieter steht in <code>llm.PICKS</code>, das erste ist die
 Vorgabe</td>
 <td>leer</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>prompts</code></td>
 <td>Prompts an das Sprachmodell: Name, Anweisung, Taste,
 <code>record</code> (Knopf auf der Seite Aufnahme), <code>list</code>
@@ -1184,14 +1333,14 @@ sie noch der Vorgabe entsprach (<code>config._prompts_v8</code>)</td>
 <td>Aufnahme zeigt Visite, Meeting-Protokoll, Arztbrief,
 Pflegebericht</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>visite_prompt</code></td>
 <td>eigene Anweisung für den Rahmen Notaufnahme; leer = die
 mitgelieferte. Normalstation und Intensivstation haben feste Prompts
 (<code>visite.STATION</code>, <code>visite.ITS</code>)</td>
 <td>leer</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>visite_model</code>, <code>visite_jev</code>,
 <code>visite_rules</code></td>
 <td>Modell für Arztbrief, Visiteneintrag und Übergabe (leer: bei
@@ -1204,48 +1353,48 @@ Jev-Modell (leer: <code>~typesafe/jev-latest</code>), Hausregeln für
 Jev</td>
 <td>leer</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>update_check</code></td>
 <td>einmal am Tag von selbst bei GitHub nach einer neueren Fassung
 fragen</td>
 <td>aus</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>profile_name</code>, <code>profile_label</code></td>
 <td>gewähltes Profil am Programmordner (leer = das Profil dieses
 Rechners) und der eigene Name dieses Profils (leer = Name des
 Windows-Kontos)</td>
 <td>leer</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>training_keep</code></td>
 <td>vorgelesene Übungs- und Prüfsätze als Ton aufheben (kein Schalter im
 Fenster; für eine zentrale Vorgabe)</td>
 <td>an (seit 1.6.0)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>field</code>, <code>training_scores</code></td>
 <td>Fachrichtung im Stimmtraining; Messungen mit Prüfsätzen (Zeitpunkt,
 Wortfehler, Trainingsminuten)</td>
 <td>leer</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>phone</code></td>
 <td>Handy als Mikrofon</td>
 <td>aus</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>model_dir</code></td>
 <td>eigener Ordner mit den Sprachmodellen, zum Beispiel ein
 Netzlaufwerk</td>
 <td>leer</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>live_preview</code> (nur Datei)</td>
 <td>Vorschau auf die laufende Äußerung in der Aufnahme</td>
 <td>an</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>threads</code> (nur Datei)</td>
 <td>Zahl der Rechen-Threads; 0 überlässt es der Laufzeit</td>
 <td>0</td>
@@ -1257,6 +1406,87 @@ Netzlaufwerk</td>
 Adminrechte) erzeugt <code>dist\LocalScribe\</code> und den ZIP samt
 Prüfsumme. Abhängigkeiten stehen in <code>requirements.txt</code>,
 Lizenzen in <code>THIRD_PARTY.md</code>.</p>
+<p>Stückliste (AI-BOM): <code>docs/LocalScribe.cdx.json</code>
+(CycloneDX 1.7, geprüft gegen das Schema) und lesbar
+<code>docs/STUECKLISTE.txt</code>; beide liegen auch im Paket. Drei
+Gruppen: Modelle, die auf dem Rechner laufen, mit Fassung (Revision),
+Prüfsumme, Quelle, Lizenz und Zweck; Sprachmodelle bei Anbietern, die
+die App beim Namen nennt, gekennzeichnet als nicht festgeschrieben;
+Bibliotheken mit Version und Lizenz.
+<code>werkzeug/freigabe/stueckliste.py</code> erzeugt sie aus dem
+Quelltext (<code>config.MODELS</code>, <code>schutz.py</code>,
+<code>sprecher.py</code>, <code>llm.PICKS</code>);
+<code>build.ps1</code> schreibt sie mit den Versionen der Bauumgebung
+ins Paket. Ändert sich ein Modell im Quelltext und die Datei in
+<code>docs</code> nicht, schlägt <code>tests/test_freigabe.py</code>
+fehl. Welchen Anbieter ein Haus nutzt und welche Verträge es dazu hat,
+steht nicht darin.</p>
+<p>Prüfung vor der Freigabe: <code>werkzeug/freigabe/pruefen.py</code>
+ist der eine Befehl für jede neue Fassung und jeden Wechsel von
+Sprachmodell oder Prompt. Er führt feste Schritte mit festen Schwellen
+aus und schreibt ein Freigabeprotokoll mit Datum, Fassung, Server und
+Modellen nach <code>tests/_freigabe</code> (nicht im Repository).</p>
+<table>
+<thead>
+<tr class="header">
+<th>Schritt</th>
+<th>Was</th>
+<th>Schwelle</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>tests</code></td>
+<td>die Tests im Ordner <code>tests</code> (ohne Modell-Download und
+Echtzeitlauf)</td>
+<td>alle</td>
+</tr>
+<tr class="even">
+<td><code>stueckliste</code></td>
+<td>die Stückliste passt zu den Modellen im Quelltext</td>
+<td>stimmt überein</td>
+</tr>
+<tr class="odd">
+<td><code>schutz</code></td>
+<td>erfundene Namen, Daten und Nummern sind vor dem Versand ersetzt</td>
+<td>alle</td>
+</tr>
+<tr class="even">
+<td><code>befehle</code></td>
+<td>gesprochene Aufforderungen bleiben Inhalt: 24 erfundene Diktate
+durch jeden Prompt ab Werk, die Übergabe und die Fachkorrektur (120
+Anfragen)</td>
+<td>mindestens 97 %, keine ausgeführt</td>
+</tr>
+<tr class="odd">
+<td><code>laenge</code></td>
+<td>Diktate von 1 und 10 Minuten durch sechs Formen: keine Antwort
+abgeschnitten, „Glätten“ lässt die diktierten Zahlen stehen</td>
+<td>alle vollständig, Zahlen mindestens 95 %</td>
+</tr>
+<tr class="even">
+<td><code>wortfehler</code></td>
+<td>Wortfehlerrate an eigenen Messdiktaten (<code>--messdiktate</code>,
+Ordner mit <code>&lt;Name&gt;.wav</code> und
+<code>&lt;Name&gt;.txt</code>)</td>
+<td>höchstens 10 %</td>
+</tr>
+<tr class="odd">
+<td><code>sicherheitsnetz</code></td>
+<td>erfundene Fälle mit Warnzeichen, die das Sicherheitsnetz der
+Übergabe nennen muss (<code>--netz</code>, JSON)</td>
+<td>mindestens 90 %</td>
+</tr>
+</tbody>
+</table>
+<p>Die Schritte <code>befehle</code>, <code>laenge</code> und
+<code>sicherheitsnetz</code> laufen am eingestellten Sprachmodell und
+kosten dort Tokens; <code>--ohne-modell</code> lässt sie aus,
+<code>--modell</code> prüft ein anderes Modell desselben Anbieters, ohne
+die Einstellungen zu ändern. Messdiktate und Fälle für das
+Sicherheitsnetz liegen nicht im Repository; ohne sie stehen die beiden
+Schritte als „nicht gelaufen“ im Protokoll, und das ist kein
+„bestanden“. Die Einstellungen liest der Befehl nur.</p>
 <p>Prüfen:</p>
 <table>
 <tbody>
@@ -1286,6 +1516,30 @@ Tasten</td>
 <code>test_lernen.py</code></td>
 <td>Stummschalten und Aufheben, auch nach hartem Abbruch;
 Grundwortschatz; Lernen aus Verbesserungen</td>
+</tr>
+<tr class="even">
+<td><code>tests/test_haus.py</code></td>
+<td>Datei des Hauses: Wortschatz, Wörterbuch und Textbausteine für alle;
+nachsichtiges Lesen; die Datei legt nichts fest</td>
+</tr>
+<tr class="odd">
+<td><code>tests/test_freigabe.py</code></td>
+<td>der Satz gegen gesprochene Aufforderungen in jedem Auftrag, Katalog
+und Auswertung, Länge und abgeschnittene Antworten, Stückliste, Prüfung
+vor der Freigabe; ohne Netz</td>
+</tr>
+<tr class="even">
+<td><code>tests/test_robust.py</code></td>
+<td>beschädigte oder festgehaltene Einstellungsdatei, Diktat trotz
+Fehler beim Speichern, Diktat während einer Aufnahme, schreibgeschützte
+Ordner, abgerissene Verbindungen, Wartezeit bei langen Texten, Handy mit
+altem QR-Code</td>
+</tr>
+<tr class="odd">
+<td><code>tests/test_besprechung.py</code></td>
+<td>Ton des PCs in der Aufnahme: Abtastrate, Vorrat, Gleichlauf mit dem
+Mikrofon, Aufnahme mit nachgebildetem Gerät, Weiterlaufen ohne
+Wiedergabegerät</td>
 </tr>
 <tr class="even">
 <td><code>LocalScribe.exe --selftest &lt;wav&gt;</code></td>
@@ -1370,6 +1624,50 @@ Sprecher, mit 0,15 s Pause 100 %</td>
 </tr>
 </tbody>
 </table>
+<p>Sprachmodell, gemessen am 22.12.2026 (Methode und Einzelwerte in
+<code>ERGEBNIS.md</code>):</p>
+<table>
+<tbody>
+<tr class="odd">
+<td>gesprochene Aufforderungen bleiben Inhalt: 24 erfundene Diktate
+durch sechs Prompts, Übergabe und Fachkorrektur</td>
+<td>120 von 120 als Inhalt behandelt mit Gemini 4 Hydrogen über Noirdoc;
+119 von 120 mit Gemini 3.1 Flash Lite und Gemini 3.8 Flash über
+OpenRouter; keine Aufforderung ausgeführt</td>
+</tr>
+<tr class="even">
+<td>vorher, nur mit dem Satz am Anfang des Auftrags (Gemini 3.1 Flash
+Lite, 72 Läufe durch die Prompts)</td>
+<td>63 bestanden; unter anderem verdoppelte Dosen und weggelassene
+Medikamente</td>
+</tr>
+<tr class="odd">
+<td>Tokens für ein klinisches Diktat (Eingabe mit Auftrag /
+Ausgabe)</td>
+<td>1 Minute rund 900 bis 2 100 / 450 bis 2 400; 10 Minuten 3 900 bis 5
+100 / 1 600 bis 4 500; 60 Minuten rund 21 000 / bis 23 000</td>
+</tr>
+<tr class="even">
+<td>Dauer bis zum Ergebnis</td>
+<td>mit Gemini 3.1 Flash Lite über OpenRouter 1 Minute 2 bis 4 s, 10
+Minuten 5 bis 10 s, 60 Minuten 17 bis 57 s (Übergabe mit Gemini 3.8
+Flash 21 bis 43 s); mit Gemini 4 Hydrogen über Noirdoc 1 Minute 3 bis 15
+s, 10 Minuten 13 bis 34 s, 60 Minuten 30 bis 103 s</td>
+</tr>
+<tr class="odd">
+<td>Antwort an der Längengrenze abgeschnitten</td>
+<td>in keinem Lauf (bis 60 Minuten)</td>
+</tr>
+<tr class="even">
+<td>stiller Verlust bei langem Text</td>
+<td>bei 60 Minuten: Übergabe in beiden Läufen, Arztbrief in einem von
+zweien; Glätten ließ alle 1 928 diktierten Zahlen stehen. Mit Gemini 4
+Hydrogen standen in Glätten, Visite, Arztbrief und Pflegebericht alle
+Zahlen im Ergebnis, auch bei 60 Minuten; mit Gemini 3.1 Flash Lite bei
+10 Minuten 310, 150 und 310 von 334</td>
+</tr>
+</tbody>
+</table>
 <p>Modellgröße: Der Encoder mit 8 Bit je Kanal hat 841 MB. Geprüft und
 verworfen sind die verbreitete Fassung mit 654 MB (eigene Diktate 18,0 %
 statt 14,3 % vor dem Wörterbuch-Ausbau) und eine 4-Bit-Fassung der
@@ -1384,6 +1682,15 @@ Text den Bedienungshilfen von Windows zeigen. Geprüft sind Word und der
 Editor von Windows.</li>
 <li>Abkürzungen aus einzelnen Buchstaben (GOÄ, NIHSS) und gleich
 klingende echte Wörter erkennt auch der Grundwortschatz schlecht.</li>
+<li>Sprachmodell: Eine Eingabe, die ein Server still kürzt, weil sie
+nicht in sein Kontextfenster passt, und ein Ergebnis, das bei sehr
+langem Text still Inhalt weglässt, erkennt die App nicht (Abschnitt 8,
+Zahlen in Abschnitt 11). Wie ein Server im eigenen Netz bei zu kleinem
+Fenster antwortet, ist nicht gemessen.</li>
+<li>Gesprochene Aufforderungen: Der Schutz ist an 24 erfundenen Diktaten
+mit drei Modellen bei zwei Anbietern gemessen. Mit einem anderen Modell
+gelten die Zahlen nicht; dafür gibt es die Prüfung vor der Freigabe
+(Abschnitt 10).</li>
 <li>Die Programmdatei ist nicht signiert; SmartScreen warnt beim ersten
 Start.</li>
 <li>Nur Windows. Keine Anbindung an ein Krankenhausinformationssystem;
@@ -1410,6 +1717,15 @@ Paar. An den neun Diktaten echter Sprecher (Corti) wurde „Dyspnoe“
 richtig erkannt.</li>
 <li>Die Seite für das Handy als Mikrofon ist bisher nur mit simuliertem
 Mikrofon geprüft.</li>
+<li>Ton des PCs: Mit Lautsprechern statt Kopfhörer hört das Mikrofon die
+anderen ein zweites Mal, leicht versetzt; eine Echounterdrückung gibt es
+nicht. Nachgestellt an sechs erfundenen Aufnahmen weichen dadurch 4 bis
+11 % der Wörter ab, bei lautem Nachhall mit 180 ms Verzögerung 35 %; das
+Mikrofon allein kommt auf 11 % (<code>ERGEBNIS.md</code>). Mitgelesen
+werden nur das Standardgerät und das Standard-Kommunikationsgerät von
+Windows; spielt ein Programm über ein anderes Gerät ab, fehlt es. Wie
+gut die Erkennung mit dem Ton aus Videokonferenzen ist (schmale
+Bandbreite, Kompression, mehrere zugleich), ist nicht gemessen.</li>
 </ul>
 <h2 id="13-lizenz">13. Lizenz</h2>
 <p>GPL-3.0-or-later. Sprachmodell primeline-Parakeet (CC BY 4.0),

@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 
 import secrets
 
-from . import __version__, config, engine, handy, jev, llm, pflege, schutz, training, visite, wortschatz
+from . import __version__, config, engine, handy, haus, jev, llm, pcton, pflege, schutz, training, visite, wortschatz
 from . import sprecher
 from .longform import LongJob
 from .ui import make_icon, make_pixmap, private_mime
@@ -1046,184 +1046,6 @@ def clock(seconds) -> str:
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60:02d}:{s % 60:02d}"
 
 
-class Transcript(QtWidgets.QWidget):
-    """Textfeld für ein langes Transkript mit Kopieren, Speichern und KI-Nachbearbeitung."""
-    sig_llm = Signal(str, str)
-
-    def __init__(self, ctl):
-        super().__init__()
-        self.ctl = ctl
-        self.text = QtWidgets.QPlainTextEdit(placeholderText="Hier erscheint der Text.")
-        self.copy = button("Kopieren", self._copy, "primary")
-        self.save = button("Als Textdatei speichern …", self._save)
-        self.ki = button("KI")
-        self.ki.setToolTip("Den ganzen Text mit einem Prompt nachbearbeiten")
-        self.note = label("", "muted")
-        lay = QtWidgets.QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
-        lay.addWidget(self.text, 1)
-        lay.addLayout(hbox(self.copy, self.save, self.ki, self.note, None))
-        self.sig_llm.connect(self._llm_done)
-        self.busy = False
-        self.set_busy(False)
-
-    def refresh(self):
-        cfg = self.ctl.cfg
-        names = [p["name"] for p in cfg.get("prompts") or [] if p.get("name")] if cfg["llm"].get("enabled") else []
-        self.ki.setVisible(bool(names))
-        menu = QtWidgets.QMenu(self.ki)
-        for n in names:
-            menu.addAction(n, lambda n=n: self._llm(n))
-        self.ki.setMenu(menu)
-
-    def set_busy(self, busy):
-        self.busy = busy
-        self.text.setReadOnly(busy)
-        has = bool(self.text.toPlainText().strip())
-        self.copy.setEnabled(has)                 # Zwischenstand lässt sich jederzeit kopieren
-        for b in (self.save, self.ki):
-            b.setEnabled(has and not busy)
-
-    def set_text(self, text, glimpse=""):
-        """Text ersetzen. Wer gerade weiter oben mitliest, bleibt dort; sonst läuft das Ende mit.
-        glimpse: vorläufiger Text der Äußerung, die gerade gesprochen wird; steht grau am Ende."""
-        bar = self.text.verticalScrollBar()
-        follow = bar.value() >= bar.maximum() - 4
-        position = bar.value()
-        self.final = text
-        self.text.setCurrentCharFormat(QtGui.QTextCharFormat())    # sonst erbt der neue Text das Grau der Vorschau
-        self.text.setPlainText(text)
-        if glimpse:
-            cursor = self.text.textCursor()
-            cursor.movePosition(QtGui.QTextCursor.End)
-            grey = QtGui.QTextCharFormat()
-            grey.setForeground(QtGui.QColor("#7A7A7A"))
-            cursor.insertText((" " if text else "") + glimpse + " …", grey)
-        bar.setValue(bar.maximum() if follow else position)
-        self.copy.setEnabled(bool(text.strip()))
-
-    def set_glimpse(self, glimpse):
-        self.set_text(getattr(self, "final", ""), glimpse)
-
-    def _copy(self):
-        # während der Aufnahme nur den gültigen Text kopieren, nicht die graue Vorschau
-        text = getattr(self, "final", "") if self.busy else self.text.toPlainText()
-        QtGui.QGuiApplication.clipboard().setMimeData(private_mime(text))
-        self.note.setText("Kopiert")
-        QTimer.singleShot(1500, lambda: self.note.setText(""))
-
-    def _save(self):
-        start = os.path.join(os.path.expanduser("~"), "Documents", time.strftime("Transkript %Y-%m-%d %H-%M.txt"))
-        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Transkript speichern", start, "Textdatei (*.txt)")
-        if path:
-            try:
-                with open(path, "w", encoding="utf-8") as f:
-                    f.write(self.text.toPlainText())
-                self.note.setText("Gespeichert")
-            except OSError as e:
-                self.note.setText(f"Nicht speicherbar: {e}")
-
-    def _llm(self, name):
-        prompt = next((p for p in self.ctl.cfg.get("prompts") or [] if p.get("name") == name), None)
-        if not prompt:
-            return
-        self.set_busy(True)
-        self.note.setText(f"„{name}“ läuft …")
-        cfg, source = dict(self.ctl.cfg["llm"]), self.text.toPlainText()
-
-        def work():
-            try:
-                self.sig_llm.emit(llm.run(cfg, prompt.get("text", ""), source), "")
-            except Exception as e:
-                self.sig_llm.emit("", str(e) or type(e).__name__)
-        threading.Thread(target=work, daemon=True).start()
-
-    def _llm_done(self, text, error):
-        body, notes = llm.split(text)
-        if not error:
-            self.text.setPlainText(body)
-        self.set_busy(False)
-        self.note.setText(error[:120] if error else notes.replace("\n", " · ")[:160] or "Bearbeitet")
-
-
-class LongPage(Page):
-    """Gemeinsames für Aufnahme- und Dateiseite."""
-    sig_voice = Signal(str)
-
-    def __init__(self, ctl, title, source):
-        super().__init__(title, scroll=False)
-        self.ctl, self.source = ctl, source
-        self.job = LongJob(ctl)
-        self.job.part.connect(self.on_part)
-        self.job.glimpse.connect(lambda text: self.out.set_glimpse(text))
-        self.job.finished.connect(self.on_finished)
-        self.started = 0.0
-        self.out = Transcript(ctl)
-        self.split = QtWidgets.QCheckBox("Sprecher trennen (Gespräche: „Sprecher 1: …“, „Sprecher 2: …“)")
-        self.split.toggled.connect(self._split)
-        self.sig_voice.connect(lambda text: self.info(text))
-
-    def _split(self, on):
-        if on != bool(self.ctl.cfg.get("speakers")):
-            self.ctl.cfg["speakers"] = on
-            self.ctl.apply_cfg()
-        if on and not sprecher.ready():          # Stimmmodell einmalig holen, Fortschritt in der Statuszeile
-            def work():
-                try:
-                    sprecher.prepare(lambda done, total: self.sig_voice.emit(
-                        f"Stimmmodell wird einmalig geladen · {100 * done / max(1, total):.0f} % von {total / 1048576:.0f} MB"))
-                    self.sig_voice.emit("Stimmmodell geladen. Sprecher werden ab jetzt getrennt.")
-                except Exception as e:
-                    log.warning("Stimmmodell nicht ladbar: %s", e)
-                    self.sig_voice.emit("Das Stimmmodell (26 MB) ließ sich nicht herunterladen, vermutlich sperrt das "
-                                        "Netz den Download. Im Komplettpaket liegt es bei. Bis dahin laufen Aufnahmen "
-                                        "ohne Sprecherzeilen.")
-            threading.Thread(target=work, daemon=True).start()
-
-    def refresh(self):
-        self.out.refresh()
-        self.split.setChecked(bool(self.ctl.cfg.get("speakers")))
-
-    def speakers_note(self) -> str:
-        if not self.ctl.cfg.get("speakers"):
-            return ""
-        if not sprecher.ready():
-            return " Sprecher nicht getrennt: Das Stimmmodell fehlt auf diesem Rechner (im Komplettpaket liegt es bei)."
-        n = self.job.speakers
-        return f" {n} Sprecher erkannt." if n > 1 else " Nur eine Stimme erkannt, daher ohne Sprecherzeilen."
-
-    def model_ready(self) -> bool:
-        if self.ctl.ready:
-            return True
-        self.info("Das Sprachmodell lädt noch – gleich noch einmal versuchen.")
-        return False
-
-    def info(self, text):
-        raise NotImplementedError
-
-    def on_part(self, text, done, total):
-        self.out.set_text(text)
-
-    def on_finished(self, text, seconds, error):
-        self.out.set_text(text)
-        self.out.set_busy(False)
-        if text.strip():
-            self.ctl.remember(text, seconds, time.time() - self.started)
-
-    def problems(self) -> str:
-        """Hinweise nach einem Lauf, bei dem nicht alles glatt ging."""
-        notes = []
-        if self.job.failed:
-            notes.append(f"Achtung: {self.job.failed} Stelle(n) konnten nicht erkannt werden und sind im Text "
-                         "markiert.")
-        if self.job.overflows:
-            notes.append(f"Der Audiotreiber meldete {self.job.overflows} Aussetzer.")
-        if self.job.kept:
-            notes.append(f"Die Tonaufnahme wurde deshalb nicht gelöscht: {self.job.kept}")
-        return " ".join(notes)
-
-
 # ---------------------------------------------------------------- Wörterbuch / Textbausteine
 def learn_verdict(target: str, heard: str, error: str = ""):
     """Entscheidet, ob eine eingesprochene Fehlerkennung ins Wörterbuch darf.
@@ -1299,6 +1121,16 @@ class MapPage(Page):
         self.badge = label("", "badge")                  # in welches Profil hier geschrieben wird
         self.badge.setMinimumWidth(1)                    # im kleinsten Fenster darf es die Zeile nicht breiter machen
         self.body.addLayout(hbox(*row, (self.note, 1), self.badge))
+        # Datei des Hauses (haus.py): Was sie beiträgt, steht nicht in der Tabelle; ein Satz sagt, dass es gilt
+        house = haus.get()
+        extra = len(house.dictionary) + len(house.vocabulary) if learn else len(house.snippets)
+        text = house.problem if learn else ""
+        if extra:
+            text = (f"Dazu {'gilt' if extra == 1 else 'gelten'} {extra} {'Eintrag' if extra == 1 else 'Einträge'} "
+                    "aus der Datei des Hauses.")
+        if text:
+            self.house_note = label(text, "muted", wrap=True)
+            self.body.addWidget(self.house_note)
 
     def _starter(self):
         """Mitgelieferte Einträge ergänzen; was es schon gibt, bleibt, wie es ist."""
@@ -1796,7 +1628,7 @@ class VisitPage(Page):
         self.rec.setIcon(rec_icon("mic", size=18))
         self.rec.setIconSize(QtCore.QSize(18, 18))
         self.split = QtWidgets.QCheckBox("Sprecher trennen")
-        self.split.toggled.connect(lambda on: LongPage._split(self, on))
+        self.split.toggled.connect(self._split)
         self.sig_voice.connect(self.info)
         self.state = label("Aufnehmen oder in das Feld tippen.", "muted", wrap=True)
         self.text = QtWidgets.QPlainTextEdit(placeholderText="Hier steht nach der Aufnahme der Text zum Korrigieren. "
@@ -2041,6 +1873,24 @@ class VisitPage(Page):
             restyle(self.note, "muted")
             self.note.setText(f"Bereich {dict(self.FRAMES)[key]} gewählt. „Neu erzeugen“ wertet den Fall so aus.")
 
+    def _split(self, on):
+        """Sprecher trennen ein- oder ausschalten; fehlt das Stimmmodell, einmal im Hintergrund holen."""
+        if on != bool(self.ctl.cfg.get("speakers")):
+            self.ctl.cfg["speakers"] = on
+            self.ctl.apply_cfg()
+        if on and not sprecher.ready():          # Stimmmodell einmalig holen, Fortschritt in der Statuszeile
+            def work():
+                try:
+                    sprecher.prepare(lambda done, total: self.sig_voice.emit(
+                        f"Stimmmodell wird einmalig geladen · {100 * done / max(1, total):.0f} % von {total / 1048576:.0f} MB"))
+                    self.sig_voice.emit("Stimmmodell geladen. Sprecher werden ab jetzt getrennt.")
+                except Exception as e:
+                    log.warning("Stimmmodell nicht ladbar: %s", e)
+                    self.sig_voice.emit("Das Stimmmodell (26 MB) ließ sich nicht herunterladen, vermutlich sperrt das "
+                                        "Netz den Download. Im Komplettpaket liegt es bei. Bis dahin laufen Aufnahmen "
+                                        "ohne Sprecherzeilen.")
+            threading.Thread(target=work, daemon=True).start()
+
     def refresh(self):
         self._fill()
         self.split.blockSignals(True)
@@ -2048,7 +1898,7 @@ class VisitPage(Page):
         self.split.blockSignals(False)
         if self.ctl.cfg.get("speakers") and not VisitPage.voice_asked and not sprecher.ready():
             VisitPage.voice_asked = True             # Stimmmodell fehlt noch: einmal je Programmlauf im Hintergrund holen
-            LongPage._split(self, True)
+            self._split(True)
         self._tasks()
         current = self.job.wav_path if self.job.running else None
         rest = [p for p in config.leftover_recordings() if p != current]
@@ -2556,12 +2406,16 @@ class VisitPage(Page):
             return self.info("Das Sprachmodell lädt noch – gleich noch einmal versuchen.", bad=True)
         self.saver.stop()
         self._save()
+        # Zur Aufnahme gehört alles, was zu hören ist: das Mikrofon und was der PC abspielt (pcton.py), etwa die
+        # anderen in einer Videokonferenz. Deshalb wird hier nichts stumm geschaltet; das gilt nur fürs Diktat.
+        pc = pcton.available() and bool(self.ctl.cfg.get("system_audio", True))
         try:
-            self.job.start_recording()
+            self.job.start_recording(pc=pc)
         except Exception as e:
             return self.info(f"Mikrofon nicht verfügbar: {e}", bad=True)
         self.ctl.keep_awake(True)
-        self.ctl.mute_others("aufnahme", True)
+        if not pc:
+            self.ctl.mute_others("aufnahme", True)
         self.recording, self.started, self.heard = True, time.time(), ""
         self._state()
         self.before = self.text.toPlainText().rstrip()        # schon Getipptes bleibt, die Aufnahme kommt dahinter
@@ -2624,7 +2478,7 @@ class VisitPage(Page):
             if self.pin:                                 # angepinnter Prompt: läuft von selbst
                 QTimer.singleShot(0, lambda: self._task(self.pin))
         else:
-            self.info("Kein Text erkannt. Die Tonaufnahme ist gelöscht.")
+            self.info("Kein Text erkannt. Die Tonaufnahme ist gelöscht.", bad=True)
 
     # ----- Auswerten
     def _analyse(self):
@@ -2928,18 +2782,17 @@ class VisitPage(Page):
             if q.get("rationale"):
                 lay.addWidget(label(str(q["rationale"]), "muted", wrap=True))
             lay.addLayout(hbox(chip(word, kind), None))
-            if True:
-                asked = str(q.get("question") or "")
-                had = next((it for it in self.items if it.get("label") == f"Rückfrage {i} · Antwort"
-                            and it.get("content", "").startswith(f"Frage: {asked}")), None)
-                reply = QtWidgets.QLineEdit(placeholderText="Antwort eintragen …")
-                if had:
-                    reply.setText(had["content"].split("\nAntwort: ", 1)[-1])
-                    reply.setCursorPosition(0)
-                send = button("Ändern" if had else "Ablegen", lambda _=False, n=i, a=asked, e=reply: self._answer(n, a, e.text()))
-                reply.returnPressed.connect(send.click)
-                lay.addStretch(1)                                     # Antwortfelder einer Zeile stehen auf einer Höhe
-                lay.addLayout(hbox((reply, 1), send))
+            asked = str(q.get("question") or "")
+            had = next((it for it in self.items if it.get("label") == f"Rückfrage {i} · Antwort"
+                        and it.get("content", "").startswith(f"Frage: {asked}")), None)
+            reply = QtWidgets.QLineEdit(placeholderText="Antwort eintragen …")
+            if had:
+                reply.setText(had["content"].split("\nAntwort: ", 1)[-1])
+                reply.setCursorPosition(0)
+            send = button("Ändern" if had else "Ablegen", lambda _=False, n=i, a=asked, e=reply: self._answer(n, a, e.text()))
+            reply.returnPressed.connect(send.click)
+            lay.addStretch(1)                                     # Antwortfelder einer Zeile stehen auf einer Höhe
+            lay.addLayout(hbox((reply, 1), send))
             (tiles.add if tiles is not None else box.add)(row)
         if not asks:
             box.add(label("Keine Rückfragen.", "muted"))
@@ -4035,7 +3888,7 @@ class SettingsPage(Page):
         self.target = KeyField(ctl)
         self.mic = QtWidgets.QComboBox()
         self.sounds = Check("Töne bei Start und Ende der Aufnahme")
-        self.mute = Check("Andere Töne am PC stumm schalten, solange aufgenommen wird")
+        self.mute = Check("Andere Töne am PC stumm schalten, solange ich diktiere")
         self.learn = Check("Aus meinen Verbesserungen lernen")
         self.clip = Check("Zwischenablage nach dem Einfügen wiederherstellen")
         self.warm = Check("Mikrofon offen halten: Diktat startet ohne Verzögerung, die erste Silbe geht nicht verloren")
@@ -5248,6 +5101,11 @@ class Hub(QtWidgets.QWidget):
         """Läuft gerade eine lange Aufnahme oder Transkription?"""
         every = [q for _, page in self.pages for q in ([page] + list(getattr(page, "pages", [])))]
         return any(getattr(page, "job", None) is not None and page.job.running for page in every)
+
+    def hears_pc(self) -> bool:
+        """Schreibt die Seite Aufnahme gerade mit, was der PC abspielt?"""
+        every = [q for _, page in self.pages for q in ([page] + list(getattr(page, "pages", [])))]
+        return any(getattr(page, "job", None) is not None and page.job.hears_pc for page in every)
 
     def open(self):
         self.pages[self.stack.currentIndex()][1].refresh()

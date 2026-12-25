@@ -253,7 +253,7 @@ def triage(cfg: dict, text: str, request=None, frame="zna") -> dict:
     """Ersteinschätzung durch Jev. request ersetzt in Tests den Netzaufruf."""
     server = dict(cfg.get("llm") or {})
     if not jev.available(server):
-        raise llm.LlmError("Jev gibt es nur über OpenRouter. Unter Einstellungen, LLM, OpenRouter als Server wählen.")
+        raise llm.LlmError("Jev gibt es nur über OpenRouter. Unter Einstellungen, KI, OpenRouter als Anbieter wählen.")
     if request is None and schutz.blocked(server):
         raise llm.LlmError(schutz.MISSING)
     if request is None and schutz.needed(server):
@@ -268,13 +268,13 @@ def analyse(cfg: dict, text: str, ask=None, frame="zna") -> dict:
         raise llm.LlmError(schutz.MISSING)
     shield = schutz.Mask() if ask is None and schutz.needed(server) else None
     frame = frame_of(frame)
-    system = prompt(cfg, frame)
+    system = prompt(cfg, frame) + "\n\n" + llm.GUARD       # auch ein eigener Prompt bekommt den Satz
     if shield:
         text = shield.hide(text)
         if shield.back:
             system += SHIELD_NOTE
-    user = f"DIKTAT/ANAMNESE:\n{text.strip()}"
-    answer = ask(system, user) if ask else llm.chat(server, system, user, json_mode=True)
+    system, user = llm.guarded(system, text, lead="DIKTAT/ANAMNESE:\n")
+    answer = ask(system, user) if ask else llm.chat(llm.patient(server, text), system, user, json_mode=True)
     result = parse(answer)
     if not isinstance(result, dict):
         raise llm.LlmError("Das Modell hat kein auswertbares Ergebnis geliefert.")

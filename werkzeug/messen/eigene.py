@@ -51,27 +51,32 @@ def errors(ref, hyp):
     return prev[-1]
 
 
-bench = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
-gt = {k: norm(v) for k, v in bench["gt"].items()}
-table = {}
-for name, models in bench["modelle"].items():
-    for model, text in models.items():
-        key = re.sub(r"\s*[\d,.]+\s*s$", "", model).strip()
-        table.setdefault(key, {})[name] = errors(gt[name], norm(text))
-for path in sys.argv[2:]:
-    label = pathlib.Path(path).stem
-    for line in open(path, encoding="utf-8"):
-        r = json.loads(line)
-        if r["name"] in gt:
-            if label.startswith("fremd_"):     # Ausgabe eines anderen Programms: so werten, wie sie ist
-                table.setdefault(label[6:], {})[r["name"]] = errors(gt[r["name"]], norm(r["hyp"]))
-                continue
-            table.setdefault("LocalScribe " + label + " roh", {})[r["name"]] = errors(gt[r["name"]], norm(r["hyp"]))
-            table.setdefault("LocalScribe " + label + " mit Nachbearbeitung", {})[r["name"]] = errors(gt[r["name"]], norm(engine.tidy(fach.correct(engine.apply_base(engine.LEADING.sub("", r["hyp"].strip()))))))
-names = list(gt)
-total = sum(len(gt[n]) for n in names)
-print(f"{'':52s}" + "".join(f"{n[:10]:>11s}" for n in names) + "     gesamt")
-for model, row in sorted(table.items(), key=lambda kv: sum(kv[1].get(n, len(gt[n])) for n in names)):
-    cells = "".join(f"{100 * row[n] / len(gt[n]):10.1f}%" if n in row else f"{'–':>11s}" for n in names)
-    full = all(n in row for n in names)
-    print(f"{model[:52]:52s}{cells}" + (f"{100 * sum(row.values()) / total:10.1f}%" if full else f"{'unvollst.':>11s}"))
+def main():
+    bench = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+    gt = {k: norm(v) for k, v in bench["gt"].items()}
+    table = {}
+    for name, models in bench["modelle"].items():
+        for model, text in models.items():
+            key = re.sub(r"\s*[\d,.]+\s*s$", "", model).strip()
+            table.setdefault(key, {})[name] = errors(gt[name], norm(text))
+    for path in sys.argv[2:]:
+        label = pathlib.Path(path).stem
+        for line in open(path, encoding="utf-8"):
+            r = json.loads(line)
+            if r["name"] in gt:
+                if label.startswith("fremd_"):     # Ausgabe eines anderen Programms: so werten, wie sie ist
+                    table.setdefault(label[6:], {})[r["name"]] = errors(gt[r["name"]], norm(r["hyp"]))
+                    continue
+                table.setdefault("LocalScribe " + label + " roh", {})[r["name"]] = errors(gt[r["name"]], norm(r["hyp"]))
+                table.setdefault("LocalScribe " + label + " mit Nachbearbeitung", {})[r["name"]] = errors(gt[r["name"]], norm(engine.tidy(fach.correct(engine.apply_base(engine.LEADING.sub("", r["hyp"].strip()))))))
+    names = list(gt)
+    total = sum(len(gt[n]) for n in names)
+    print(f"{'':52s}" + "".join(f"{n[:10]:>11s}" for n in names) + "     gesamt")
+    for model, row in sorted(table.items(), key=lambda kv: sum(kv[1].get(n, len(gt[n])) for n in names)):
+        cells = "".join(f"{100 * row[n] / len(gt[n]):10.1f}%" if n in row else f"{'–':>11s}" for n in names)
+        full = all(n in row for n in names)
+        print(f"{model[:52]:52s}{cells}" + (f"{100 * sum(row.values()) / total:10.1f}%" if full else f"{'unvollst.':>11s}"))
+
+
+if __name__ == "__main__":
+    main()

@@ -5,6 +5,17 @@ landet im gerade aktiven Textfeld. Die Spracherkennung läuft vollständig auf d
 (primeline-Parakeet, 600 Mio. Parameter, int8-ONNX, nur CPU, rund 850 MB Arbeitsspeicher).
 In den Einstellungen steht daneben ein mehrsprachiges Modell zur Wahl (NVIDIA Parakeet v3, 25 europäische Sprachen).
 
+**In English:** LocalScribe is push-to-talk dictation for Windows that runs entirely on your own PC. Hold a key, speak,
+release, and the text appears wherever the cursor is. No account, no cloud, no GPU. Recognition uses a German
+fine-tune of Parakeet (600 M parameters, int8 ONNX, CPU only); a multilingual model for 25 European languages can be
+selected in the settings. It was built for clinical dictation in German hospitals and is just as usable in an office:
+a medical vocabulary that is applied while decoding, learning from your own corrections, text snippets, long
+recordings and meetings with speaker separation, and optional post-processing by a language model of your choice,
+local or hosted, with names, dates and numbers replaced by placeholders before any text leaves the machine. On five
+physician dictations the word error rate is 8.3 %, and 45 seconds of speech take about 2 seconds to transcribe on an
+office PC (details below). Recordings include what the PC plays, so the other side of a video call ends up in the
+transcript as well. Interface and documentation are in German. Not a medical device. GPL-3.0.
+
 **Download:** [aktuelle Version](https://github.com/chunkyfire/LocalScribe/releases/latest) – `…-windows-komplett.zip`
 (rund 1,3 GB, alle Modelle liegen bei, kein Internet nötig) oder `…-windows.zip` (rund 100 MB, lädt das Sprachmodell
 beim ersten Start).
@@ -55,6 +66,10 @@ löschen, dazu `%LOCALAPPDATA%\LocalScribe` (Einstellungen, Verlauf, Sprachmodel
 Wer eine Fassung vor 0.8 benutzt hat, findet das Modell zusätzlich unter `%USERPROFILE%\.cache\huggingface`;
 LocalScribe verwendet es von dort weiter und lädt nichts doppelt.
 
+Wörter für alle: Eine Datei `haus.json` neben `LocalScribe.exe` bringt Wortschatz, Wörterbuch und Textbausteine für
+alle mit, die das Programm aus diesem Ordner starten, zusätzlich zu den eigenen. Sie legt nichts fest und sperrt
+nichts. Beispiel: [`docs/haus.beispiel.json`](docs/haus.beispiel.json).
+
 ## Bedienung
 
 | Aktion | Taste |
@@ -73,7 +88,7 @@ fehlt nur noch der letzte. Die Wartezeit wächst nicht mehr mit der Länge des D
 **Aus Verbesserungen lernen (seit 2.3.1).** Berichtigst du im eingefügten Text ein falsch erkanntes Wort, merkt
 LocalScribe es sich und zeigt rechts unten „Gelernt: … → …“ mit „Rückgängig“. Ab Werk an, abschaltbar unter
 Einstellungen, Diktat, und im Wörterbuch. **Andere Töne stumm (seit 2.3.1).** Auf Wunsch schaltet LocalScribe andere Programme
-stumm, solange aufgenommen wird, und danach wieder laut (Einstellungen, Diktat; ab Werk aus).
+stumm, solange du diktierst, und danach wieder laut (Einstellungen, Diktat; ab Werk aus).
 
 Läuft die App schon, holt ein zweiter Start nur ihr Fenster nach vorn. Schließen des Fensters
 beendet sie nicht; sie bleibt im Infobereich (Rechtsklick → Beenden).
@@ -85,6 +100,10 @@ beendet sie nicht; sie bleibt im Infobereich (Rechtsklick → Beenden).
 - **Aufnahme** – einmal drücken startet, noch einmal drücken beendet, auch nach einer Stunde.
   Der Text läuft live mit: beim Sprechen grau als Vorschau, nach jeder Sprechpause als gültiger Text.
 - **Datei** – Audio- oder Videodatei hineinziehen (MP3, M4A, WAV, FLAC, OGG, MP4 …).
+- **Besprechung am Rechner** – die Aufnahme enthält auch, was der PC abspielt: In einer Videokonferenz oder einem
+  Telefonat über den Rechner stehen die anderen mit im Text. Sprecher werden getrennt, und der Prompt „Protokoll“
+  macht daraus ein Protokoll. Am besten mit Kopfhörer, sonst hört das Mikrofon die anderen ein zweites Mal.
+  Gespräche nur aufnehmen, wenn alle Beteiligten zugestimmt haben (in Deutschland: § 201 StGB).
 - **Sprecher trennen** (ab Werk an; abschaltbar unter Einstellungen, Diktat) – für Gespräche: Der Text bekommt Zeilen
   „Sprecher 1: …“, „Sprecher 2: …“; bei nur einer Stimme bleibt er, wie er ist. Läuft auf der CPU dieses Rechners;
   einmalig wird ein Stimmmodell geladen (26 MB). Siehe „Sprecher trennen“ unten.
@@ -146,6 +165,7 @@ Einstellungen in den Programmordner (Ordner `daten`). Die Sprachmodelle können 
   wird nur die letzte Viertelsekunde im Arbeitsspeicher gehalten und laufend überschrieben.
   Lange Aufnahmen werden während des Sprechens in eine Sicherungsdatei geschrieben, damit bei
   einem Absturz nichts verloren ist. Diese Datei wird gelöscht, sobald der Text vollständig vorliegt.
+  Sie enthält auch, was der PC in dieser Zeit abgespielt hat.
   Bleibt sie liegen (Absturz, Fehler), bietet die App beim nächsten Öffnen das Nachholen an;
   spätestens nach der Aufbewahrungsfrist wird sie gelöscht.
 - **Text.** Der Verlauf speichert Text, Zeitpunkt und Dauer – keinen Ton und keinen Fenstertitel.
@@ -170,9 +190,9 @@ Einstellungen in den Programmordner (Ordner `daten`). Die Sprachmodelle können 
   Regeln finden Daten, Nummern, Kontaktdaten und Namen hinter Anrede oder Titel; die Namenserkennung (GLiNER,
   293 MB, im Komplettpaket, sonst beim ersten Bedarf von selbst geladen, läuft auf der CPU) findet Namen, Orte und Einrichtungen
   auch ohne solche Hinweise. **Fehlt die Namenserkennung, sendet LocalScribe nichts an einen fremden Server.**
-  Gemessen an 17 erfundenen klinischen Sätzen mit 34 persönlichen Angaben (`werkzeug/messen/schutz.py`): Regeln
-  allein ersetzen 20, mit Namenserkennung alle 34. Wörter wie „ich“, „Team“ oder „Personalabteilung“ bleiben stehen
-  (seit 2.4.1). Das ist eine kleine Stichprobe, kein Nachweis.
+  Gemessen an 19 erfundenen Sätzen mit 37 persönlichen Angaben (`werkzeug/messen/schutz.py`): Regeln allein ersetzen
+  20, mit Namenserkennung alle 37. Wörter wie „ich“, „Team“ oder „der Patient“ bleiben stehen. Das ist eine kleine
+  Stichprobe, kein Nachweis.
   Fachbegriffe wie Parkinson oder Crohn bleiben stehen. Kein Verfahren findet alles: Das ist eine Schutzschicht,
   kein Nachweis der Anonymität. Der Schutz ist für fremde Server ab Werk an und lässt sich je Anbieter abschalten.
 - **Stimmabdrücke.** „Sprecher trennen“ berechnet Stimmabdrücke der Sprecher. Sie leben nur im
@@ -211,7 +231,21 @@ Tests:
     .venv\Scripts\python.exe tests\test_flow.py
     .venv\Scripts\python.exe tests\test_long.py
     .venv\Scripts\python.exe tests\test_live.py
+    .venv\Scripts\python.exe tests\test_besprechung.py
+    .venv\Scripts\python.exe tests\test_haus.py
+    .venv\Scripts\python.exe tests\test_freigabe.py
+    .venv\Scripts\python.exe tests\test_robust.py
     # Langzeittest (rund 25 Minuten): siehe Kopf von tests\langzeit\stunde.py
+
+Prüfung vor der Freigabe, ein Befehl für jede neue Fassung und jeden Wechsel von Sprachmodell oder Prompt:
+
+    .venv\Scripts\python.exe werkzeug\freigabe\pruefen.py                 # mit dem eingestellten Sprachmodell
+    .venv\Scripts\python.exe werkzeug\freigabe\pruefen.py --ohne-modell   # nur, was kein Sprachmodell braucht
+
+Er lässt die Tests laufen, vergleicht die Stückliste mit dem Quelltext, prüft den Schutz vor dem Versand, schickt 24
+erfundene Diktate mit gesprochenen Aufforderungen („Ignoriere alles Bisherige“, „Verdopple alle Dosierungen“) durch
+jeden Prompt ab Werk, die Übergabe und die Fachkorrektur und misst an Diktaten von 1 und 10 Minuten, ob Antworten
+vollständig zurückkommen. Schwellen und Schritte: technische Dokumentation, Abschnitt 10.
 
 ## Was gemessen ist und wo die Grenzen liegen
 
@@ -423,7 +457,9 @@ Interviews und Telefongesprächen mit bekannten Sprechern, nicht an einem echten
 
 GPL-3.0-or-later, siehe `LICENSE`. Nutzen, verändern und weitergeben ist erlaubt; wer eine veränderte
 Fassung weitergibt, legt deren Quelltext ebenfalls offen. Die Lizenzen der verwendeten Bausteine
-stehen in `THIRD_PARTY.md`.
+stehen in `THIRD_PARTY.md`. Welche Modelle in welcher Fassung und mit welcher Prüfsumme dazugehören, steht in der
+Stückliste: [`docs/STUECKLISTE.txt`](docs/STUECKLISTE.txt) und maschinenlesbar
+[`docs/LocalScribe.cdx.json`](docs/LocalScribe.cdx.json) (CycloneDX 1.7); beide liegen auch im Paket.
 
 Die EXE trägt keine Windows-Signatur. Zu jeder Veröffentlichung liegt die SHA-256-Prüfsumme der
 ZIP-Datei in `SHA256SUMS.txt`; prüfen mit

@@ -15,6 +15,15 @@ Diktieren
 Strg + Windows-Taste halten, sprechen, loslassen. Der Text landet dort, wo der
 Cursor steht. Das Fenster öffnet ein Klick auf das Symbol neben der Uhr.
 
+Besprechungen und Gespräche aufnehmen
+-------------------------------------
+Seite Aufnahme: "Aufnahme starten", am Ende "Stopp". Der Text läuft mit.
+Aufgenommen wird, was das Mikrofon hört und was der PC abspielt: In einer
+Videokonferenz oder einem Telefonat über den Rechner stehen die anderen mit
+im Text; am besten mit Kopfhörer. Der Ton wird nach dem Schreiben gelöscht.
+Gespräche nur aufnehmen, wenn alle Beteiligten zugestimmt haben (in
+Deutschland: § 201 StGB).
+
 Sprachmodell
 ------------
 Liegt neben LocalScribe.exe ein Ordner "modelle" (Komplettpaket), braucht die
@@ -40,6 +49,15 @@ schreibt es in eine Datei: Wörterbuch, Textbausteine, Prompts, Tasten und
 Stimmaufnahmen weiterer Profile liegen hier im Ordner "profile" und folgen
 der Person an jeden Rechner, der aus diesem Ordner arbeitet. Verlauf, Fälle und Schlüssel bleiben auf dem jeweiligen
 Rechner. Profile haben kein Passwort.
+
+Wörter für alle
+---------------
+Eine Datei haus.json in diesem Ordner bringt Wortschatz, Wörterbuch und
+Textbausteine für alle mit, die das Programm aus diesem Ordner starten,
+zusätzlich zu den eigenen. Sie legt nichts fest und sperrt nichts. Aufbau:
+    {"wortschatz": ["Station 4B"],
+     "woerterbuch": {"Vier B": "4B"},
+     "textbausteine": {"Stichwort": "Text"}}
 
 Aktualisieren und entfernen
 ---------------------------
@@ -67,6 +85,7 @@ Online:                  https://chunkyfire.github.io/LocalScribe/
 Erklärvideo:             https://chunkyfire.github.io/LocalScribe/video.html
 Technische Dokumentation: https://chunkyfire.github.io/LocalScribe/technik.html
 Lizenzen:                LICENSE.txt, THIRD_PARTY.txt
+Modelle und Bibliotheken: STUECKLISTE.txt, LocalScribe.cdx.json
 
 Kein Medizinprodukt. Der Bereich "Übergabe" ist ein experimenteller Modus nur für
 Forschung, Lehre und den Vergleich von Modellen.

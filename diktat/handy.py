@@ -156,6 +156,13 @@ class Server:
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
+            timeout = 60                    # wer sich verbindet und nichts schickt, hält nur seinen eigenen Faden auf
+
+            def setup(self):
+                self.request.settimeout(self.timeout)
+                self.request.do_handshake()          # hier, nicht beim Annehmen: Dort wartete sonst der ganze Server
+                super().setup()
+
             def log_message(self, *a):
                 pass
 
@@ -179,12 +186,20 @@ class Server:
                     return self._send(403, "Bitte den QR-Code aus LocalScribe scannen.".encode(), "text/plain; charset=utf-8")
                 self._send(200, PAGE.encode(), "text/html; charset=utf-8")
 
+            def _refuse(self, size, code, error):
+                """Erst annehmen und verwerfen, dann antworten: Sonst reißt die Verbindung beim Senden ab, und auf dem
+                Telefon steht ein Netzfehler statt dieses Satzes."""
+                left = min(size, 4 * LIMIT)
+                while left > 0 and (part := self.rfile.read(min(left, 1 << 16))):
+                    left -= len(part)
+                self._json(code, ok=False, error=error)
+
             def do_POST(self):
-                if urlparse(self.path).path != "/audio" or not self._allowed():
-                    return self._json(403, ok=False, error="Nicht erlaubt. Den QR-Code neu scannen.")
                 size = int(self.headers.get("Content-Length") or 0)
+                if urlparse(self.path).path != "/audio" or not self._allowed():
+                    return self._refuse(size, 403, "Nicht erlaubt. Den QR-Code neu scannen.")
                 if not 0 < size <= LIMIT:
-                    return self._json(413, ok=False, error="Aufnahme leer oder länger als 15 Minuten.")
+                    return self._refuse(size, 413, "Aufnahme leer oder länger als 15 Minuten.")
                 try:
                     refused = outer.on_audio(decode(self.rfile.read(size)))
                 except Exception:
@@ -197,7 +212,8 @@ class Server:
         context.load_cert_chain(str(cert), str(key))
         self.httpd = ThreadingHTTPServer(("0.0.0.0", self.port), Handler)
         self.httpd.daemon_threads = True
-        self.httpd.socket = context.wrap_socket(self.httpd.socket, server_side=True)
+        self.httpd.handle_error = lambda *a: log.debug("Verbindung vom Telefon abgebrochen", exc_info=True)
+        self.httpd.socket = context.wrap_socket(self.httpd.socket, server_side=True, do_handshake_on_connect=False)
         threading.Thread(target=self.httpd.serve_forever, daemon=True, name="handy").start()
         log.info("Handy-Mikrofon bereit auf Port %s", self.port)
 

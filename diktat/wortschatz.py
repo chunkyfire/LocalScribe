@@ -12,7 +12,7 @@ import re
 import zipfile
 from pathlib import Path
 
-from . import alltag, fach
+from . import alltag, fach, haus
 
 log = logging.getLogger("diktat")
 LIMIT = 4000        # mehr gelernte Wörter bringen nichts mehr und kosten Genauigkeit
@@ -102,5 +102,5 @@ def learn_files(cfg: dict, paths) -> tuple:
 def terms(cfg: dict) -> list:
     """Alles, was beim Dekodieren einen Bonus bekommt."""
     fach.load()
-    return (sorted(fach._kern) + SPOKEN + alltag.terms() + list(cfg.get("vocabulary") or [])
+    return (sorted(fach._kern) + SPOKEN + alltag.terms() + haus.get().vocabulary + list(cfg.get("vocabulary") or [])
             + list(cfg.get("learned") or []))

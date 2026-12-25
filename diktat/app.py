@@ -125,9 +125,11 @@ class Diktat(QtCore.QObject):
     keep_awake = staticmethod(winio.keep_awake)
 
     def mute_others(self, reason, on):
-        """Andere Töne am PC stumm, solange aufgenommen wird (Einstellung „mute_others“). reason: „diktat“ oder
-        „aufnahme“. Aufheben geht immer, auch wenn die Einstellung inzwischen aus ist."""
-        if on and not self.cfg.get("mute_others"):
+        """Andere Töne am PC stumm, solange diktiert wird (Einstellung „mute_others“). reason: „diktat“ oder
+        „aufnahme“ (die Seite Aufnahme schaltet nur stumm, wenn sie den Ton des PCs nicht mit aufnimmt). Aufheben
+        geht immer, auch wenn die Einstellung inzwischen aus ist. Schreibt die Seite Aufnahme gerade den Ton des PCs
+        mit, bleibt er auch bei einem Diktat zwischendurch hörbar: Sonst fehlte dieses Stück der Besprechung."""
+        if on and (not self.cfg.get("mute_others") or self.hub.hears_pc()):
             return
         self.quiet.set(reason, on)
 
@@ -437,12 +439,19 @@ class Diktat(QtCore.QObject):
                         log.info("Vorarbeit: %d von %d Äußerungen waren beim Loslassen schon erkannt",
                                  ahead.early, len(ahead.parts))
                     clean = engine.postprocess(heard, cfg)
-                    if korrektor.enabled(cfg) and clean.strip():
-                        clean, fixed = korrektor.correct(clean, cfg["llm"], memory=cfg.get("corrections"))
-                        if fixed:
-                            log.info("Fachkorrektur: %d Wort/Wörter ersetzt", len(fixed))
-                    if wortschatz.grow(cfg, clean):
-                        config.save(cfg)
+                    # Was jetzt noch kommt, ist Beiwerk: Scheitert es, geht das Diktat trotzdem hinaus
+                    try:
+                        if korrektor.enabled(cfg) and clean.strip():
+                            clean, fixed = korrektor.correct(clean, cfg["llm"], memory=cfg.get("corrections"))
+                            if fixed:
+                                log.info("Fachkorrektur: %d Wort/Wörter ersetzt", len(fixed))
+                    except Exception:
+                        log.exception("Fachkorrektur übersprungen")
+                    try:
+                        if wortschatz.grow(cfg, clean):
+                            config.save(cfg)
+                    except Exception:
+                        log.exception("Gelernte Fachwörter nicht gespeichert")
                 else:
                     clean = job["text"]
                 out["raw"] = out["text"] = clean
@@ -747,8 +756,9 @@ class Diktat(QtCore.QObject):
 
 
 def selftest(path):
-    """Ohne Oberfläche: Audiodatei erkennen; Ergebnis auf die Konsole und ins Protokoll."""
-    cfg = config.load()
+    """Ohne Oberfläche: Audiodatei erkennen; der Text geht nur auf die Konsole, ins Protokoll kommen Zahlen.
+    Die Einstellungen werden gelesen, nicht geändert."""
+    cfg = config.load(write=False)
     t = engine.Transcriber(cfg)
     t.load()
     start = time.time()
@@ -763,9 +773,9 @@ def selftest(path):
     import keyring
     log.info("Schlüsselspeicher: %s", type(keyring.get_keyring()).__name__)
     from . import ort
-    line = f"Selbsttest {__version__} aus {ort.here() or 'dem Quelltext'}: {seconds or 0:.1f} s Audio in {time.time() - start:.2f} s{who} -> {text!r}"
-    log.info(line)
-    print(line)
+    line = f"Selbsttest {__version__} aus {ort.here() or 'dem Quelltext'}: {seconds or 0:.1f} s Audio in {time.time() - start:.2f} s{who}"
+    log.info("%s -> %d Wörter", line, len(text.split()))
+    print(f"{line} -> {text!r}")
 
 
 def already_running() -> bool:
