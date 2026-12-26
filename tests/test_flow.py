@@ -154,7 +154,7 @@ def stored_check():
 
 
 def ahead_check():
-    """Vorarbeit beim Sprechen (engine.Ahead): dreimal derselbe Satz mit Pausen, blockweise wie vom Mikrofon."""
+    """Vorarbeit beim Sprechen (engine.Ahead): dreimal derselbe Satz mit langen Pausen, blockweise wie vom Mikrofon."""
     from diktat import engine
 
     class Mic:
@@ -164,7 +164,7 @@ def ahead_check():
             self._frames = []
 
     global take
-    gap = np.zeros(int(0.8 * 16000), dtype=np.float32)
+    gap = np.zeros(int(2.6 * 16000), dtype=np.float32)
     take = np.concatenate([audio, gap, audio, gap, audio])
     mic = Mic()
     ahead = engine.Ahead(mic, d.transcriber)

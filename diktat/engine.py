@@ -1,6 +1,7 @@
 """Aufnahme, Spracherkennung und Textnachbearbeitung."""
 import collections
 import ctypes
+import difflib
 import json
 import logging
 import os
@@ -23,9 +24,16 @@ RATE = 16000
 # 1. Ab etwa 23 s Länge verliert es Text (22,7 s vollständig, 24,2 s nur noch die Hälfte, 35 s leer).
 # 2. Enthält ein Stück eine Sprechpause, lässt es danach oder davor öfter ganze Satzteile weg –
 #    bei 10 bis 18 s langen Stücken fehlten in einer Stunde Diktat rund 8 % der Wörter.
-# Deshalb bekommt das Modell immer nur eine zusammenhängende Äußerung: Geschnitten wird an jeder
-# Sprechpause ab MIN_PAUSE, und kein Stück wird länger als MAX_LEN.
+# Bis 2.6.1 bekam das Modell deshalb immer nur eine zusammenhängende Äußerung: geschnitten an jeder Sprechpause ab
+# MIN_PAUSE, höchstens MAX_LEN lang. Das kostet mehr, als es rettet: Ohne den Satz davor verhört sich das Modell, und
+# aus Atem und Räuspern werden englische Einwürfe. Seit 2.7.0 hört es ganze Abschnitte bis SECTION; ein neuer beginnt
+# nach einer Pause ab BREAK. Beim Diktat per Taste endet ein Abschnitt schon an der ersten Sprechpause nach ENOUGH: Je
+# weniger beim Loslassen noch offen ist, desto früher steht der Text da. Braucht der Rechner für einen vollen Abschnitt
+# höchstens QUICK, gilt auch dort SECTION. Was dabei verloren geht oder am Ende dazuerfunden wird, holt der Abgleich mit der einzelnen
+# Äußerung zurück (Transcriber.section, Messung in werkzeug/messen/ERGEBNIS.md).
 MIN_PAUSE, MAX_LEN, PAD = 0.3, 12.0, 0.2
+SECTION, BREAK, ENOUGH, QUICK = 20.0, 2.0, 8.0, 1.0
+HOLE = 0.7           # so lange darf in einer Äußerung kein Wortstück stehen, ohne dass sie einzeln nachgehört wird
 GLIMPSE = 1.0        # Vorschau auf die laufende Äußerung: frühestens nach so vielen Sekunden neuem Ton
 GAP = "[Stelle nicht erkannt]"
 
@@ -277,6 +285,7 @@ class Segmenter:
         self.history = collections.deque(maxlen=940)     # Pegel der letzten 30 s
         self.floor = None        # Grundrauschen; steigt nur langsam, fällt sofort
         self.count = 0
+        self.voiced = collections.deque()                # je abgegebenem Stück: Äußerung oder Pause? (Sections)
 
     def _floor(self, rms):
         self.history.append(rms)
@@ -292,6 +301,7 @@ class Segmenter:
         raised = self.floor is None or max(self.levels[:n]) > max(self.floor * 4.0, 1e-6)
         still = not audio.any() or (not heard and not raised)
         out.append((audio, still))
+        self.voiced.append(self.speech)
         self.cur, self.probs, self.levels = self.cur[n:], self.probs[n:], self.levels[n:]
 
     def feed(self, block):
@@ -346,6 +356,94 @@ class Segmenter:
             self._emit(out, len(self.cur))
         self.speech, self.quiet, self.onset = False, 0, 0
         return out
+
+
+Section = collections.namedtuple("Section", "audio spans end still")
+
+
+class Sections:
+    """Äußerungen zu Abschnitten sammeln, damit das Modell den Satz über kurze Pausen hinweg hört.
+
+    feed(block) und flush() geben Abschnitte zurück: audio ist zusammenhängender Ton samt den Pausen darin, spans sind
+    die Äußerungen als (Anfang, Ende) in Samples, end ist das Ende des letzten Tons, der kein Grundrauschen ist, still
+    heißt: nichts zu erkennen. Alle Abschnitte zusammen ergeben wieder exakt den Eingang. enough: Ab dieser Länge endet
+    ein Abschnitt mit der laufenden Äußerung, sonst erst, wenn die nächste nicht mehr hineinpasst. longest=0: jede Äußerung für
+    sich, wie bis 2.6.1 (so weiter für das mehrsprachige Modell, an dem die Abschnitte nicht gemessen sind)."""
+
+    def __init__(self, longest=SECTION, silence=BREAK, enough=SECTION):
+        self.seg = Segmenter()
+        self.longest, self.silence, self.enough = int(longest * RATE), int(silence * RATE), int(min(enough, longest) * RATE)
+        self._reset()
+
+    def _reset(self):
+        self.parts, self.spans, self.size, self.end = [], [], 0, 0
+        self.said = []                       # die Äußerungen des offenen Abschnitts, für die Vorschau
+
+    def _close(self, out):
+        if self.parts:
+            out.append(Section(np.concatenate(self.parts), self.spans, self.end, not self.end))
+        self._reset()
+
+    def _add(self, pieces):
+        out = []
+        for audio, still in pieces:
+            voiced, n = self.seg.voiced.popleft(), len(audio)
+            # Eine lange Pause trennt. Ist sie nicht still (Flüstern, das Silero überhört), steht sie für sich.
+            apart = not voiced and n >= self.silence
+            if apart or not self.end or self.size + n > self.longest:
+                self._close(out)                     # auch Stille vor der ersten Äußerung: Sie gehört zu keinem Abschnitt
+            if voiced:
+                self.spans.append((self.size, self.size + n))
+                self.said.append(audio)
+            self.parts.append(audio)
+            self.size += n
+            if not still:
+                self.end = self.size
+            if self.end and (apart or self.size >= self.enough):
+                self._close(out)
+        return out
+
+    def feed(self, block):
+        out = self._add(self.seg.feed(block))
+        # Dauert die Pause schon lange genug, nicht erst auf das nächste Wort warten. Der Zuschlag hält den Schnitt genau
+        # dort, wo er auch liegt, wenn der ganze Ton auf einmal kommt.
+        if self.end and not self.seg.speech and len(self.seg.cur) * FRAME >= self.silence + (self.seg.pad + 3) * FRAME:
+            self._close(out)
+        return out
+
+    def flush(self):
+        out = self._add(self.seg.flush())
+        self._close(out)
+        return out
+
+
+def _plain(word):
+    return re.sub(r"[^a-zäöüß0-9]", "", word.lower())
+
+
+def mend(heard, short, begin, end, hole, last):
+    """Eine Äußerung im Abschnitt mit ihrer einzelnen Erkennung abgleichen.
+
+    heard: Wörter des Abschnitts als (Wort, Sekunde); short: dieselbe Äußerung (begin bis end) einzeln erkannt.
+    hole: In ihr steht länger als HOLE kein Wort; last: Es ist die letzte im Abschnitt.
+    1. Das Modell lässt in langem Ton mitunter einen Satz weg. Fehlen mindestens zwei Wörter, gilt die einzelne
+       Erkennung. Nicht, wenn sie daneben noch einmal vorkommen: ein neuer Anlauf („ich wollte dir, ich wollte dir sagen“).
+    2. Bricht der Ton mitten im Satz ab, erfindet es mitunter ein Ende oder lässt den Rest weg. Was nach dem letzten
+       gemeinsamen Wort steht, kommt bei zwei Wörtern Unterschied aus der einzelnen Erkennung."""
+    before = [w for w in heard if w[1] < begin - 0.15]
+    here = [w for w in heard if w[1] >= begin - 0.15 and (last or w[1] <= end)]
+    after = [] if last else [w for w in heard if w[1] > end]
+    a, b = [_plain(w) for w, _ in here], [_plain(w) for w, _ in short]
+    if hole and len(b) >= len(a) + 2:
+        around = set(a) | {_plain(w) for w, t in after[:12] if t <= end + 8} | {_plain(w) for w, t in before[-12:] if t >= begin - 8}
+        if sum(w not in around for w in b) >= 2:
+            return before + list(short) + after
+    if last and short:
+        same = [m for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() if m.size]
+        i, k = (same[-1].a + same[-1].size, same[-1].b + same[-1].size) if same else (0, 0)
+        if abs((len(a) - i) - (len(b) - k)) >= 2:
+            return before + here[:i] + list(short[k:])
+    return heard
 
 
 def split_long(audio: np.ndarray) -> list[np.ndarray]:
@@ -427,6 +525,7 @@ class Transcriber:
         self.kw = {}             # Zusatzangaben für das Modell (Sprache)
         self.lock = threading.Lock()   # Diktat per Taste, lange Aufnahme und Vorschau teilen sich ein Modell
         self.armed = None        # Stand des Wortschatzes, mit dem das Dekodieren eingerichtet ist
+        self.pace = None         # gemessen: Rechenzeit je Sekunde Ton
 
     def arm(self):
         """Dekodieren mit Wortschatz einrichten; neu nur, wenn sich Wortschatz oder Einstellung geändert haben."""
@@ -480,13 +579,15 @@ class Transcriber:
                     asr._decoding = full
         return "" if text.strip(" .!?,").lower() in PHANTOMS else LEADING.sub("", text).rstrip(".")
 
-    def recognize(self, chunk: np.ndarray, words=None) -> str:
+    def recognize(self, chunk: np.ndarray, words=None, pieces=None) -> str:
         """Ein Stück erkennen. Kurze englische Einwürfe verwirft die deutsche Erkennung: Aus einem
         Atemzug oder Räuspern vor dem ersten Wort macht das Modell gelegentlich „Hey!“ oder „Hello.“
-        words: leere Liste; sie wird mit (Wort, Beginn in Sekunden ab Stückanfang) gefüllt (für die Sprechertrennung)."""
+        words: leere Liste; sie wird mit (Wort, Beginn in Sekunden ab Stückanfang) gefüllt (für die Sprechertrennung).
+        pieces: leere Liste für den Zeitpunkt jedes Wortstücks."""
         self.arm()
         timed = []
         with self.lock:
+            began = time.perf_counter()
             if words is None:
                 text = (self.model.recognize(chunk, sample_rate=RATE, **self.kw) or "").strip()
             else:
@@ -497,14 +598,50 @@ class Transcriber:
                         timed.append([token.strip(), float(at)])
                     else:
                         timed[-1][0] += token
-                timed = [(w, t) for w, t in timed if w]
+                if pieces is not None:
+                    pieces.extend(float(at) for at in result.timestamps or ())
+                timed = [(w, t) for w, t in ((MARK.sub("", w), t) for w, t in timed) if w]
+            if len(chunk) >= 4 * RATE:
+                now = (time.perf_counter() - began) * RATE / len(chunk)
+                self.pace = now if self.pace is None else 0.7 * self.pace + 0.3 * now
         if self.loaded in config.GERMAN:
             if len(chunk) < 2.5 * RATE and text.strip(" .!?,").lower() in PHANTOMS:
                 return ""
-            if LEADING.match(text):             # „Hey! 58-jähriger Patient …“
-                text, timed = LEADING.sub("", text), timed[1:]
+            text = MARK.sub("", text).strip()
+            lead = LEADING.match(text)
+            if lead:                            # „Hey! 58-jähriger Patient …“
+                text, timed = text[lead.end():], timed[len(lead.group().split()):]
         if words is not None:
             words.extend(timed)
+        return text
+
+    def sections(self, enough=None) -> Sections:
+        """So wird der Ton geteilt: in Abschnitte beim deutschen Modell, sonst je Äußerung ("sections": false auch dort).
+        enough: ab dieser Länge endet ein Abschnitt an der nächsten Sprechpause; None: Diktat, nach dem Tempo des Rechners."""
+        wide = self.loaded in config.GERMAN and self.cfg.get("sections", True)
+        if enough is None:
+            enough = SECTION if self.pace and self.pace * SECTION <= QUICK else ENOUGH
+        return Sections(SECTION if wide else 0, enough=enough)
+
+    def section(self, part, words=None) -> str:
+        """Einen Abschnitt erkennen und mit einzelnen Äußerungen abgleichen: mit der letzten immer, mit den anderen, wenn
+        in ihnen eine Lücke klafft (mend)."""
+        audio, heard, at = part.audio[:part.end], [], []
+        text = self.recognize(audio, heard, at)
+        if len(part.spans) > 1:
+            was = heard
+            for i, (p, q) in enumerate(part.spans):
+                begin, end, last = p / RATE, q / RATE, i == len(part.spans) - 1
+                marks = [begin + 0.2] + [t for t in at if begin - 0.1 <= t <= end] + [end - 0.2]
+                hole = max(b - a for a, b in zip(marks, marks[1:])) > HOLE
+                if hole or last:
+                    short = []
+                    self.recognize(audio[p:q], short)
+                    heard = mend(heard, [(w, begin + t) for w, t in short], begin, end, hole, last)
+            if heard is not was:
+                text = " ".join(w for w, _ in heard)
+        if words is not None:
+            words.extend(heard)
         return text
 
     def load(self, progress=None):
@@ -563,8 +700,8 @@ class Transcriber:
 
         on_part(bisheriger_text, sekunden_fertig) wird nach jedem Stück aufgerufen.
         Live vom Mikrofon (idle und on_glimpse gesetzt) kommt dazwischen eine Vorschau: Solange jemand spricht,
-        wird die laufende Äußerung etwa jede Sekunde schnell mitgelesen und on_glimpse(vorläufiger_text) gemeldet.
-        Am Ergebnis ändert das nichts, der gültige Text entsteht weiter aus der ganzen Äußerung. idle() sagt, ob
+        wird der offene Abschnitt etwa jede Sekunde schnell mitgelesen und on_glimpse(vorläufiger_text) gemeldet.
+        Am Ergebnis ändert das nichts, der gültige Text entsteht weiter aus dem ganzen Abschnitt. idle() sagt, ob
         gerade kein Ton wartet; hinkt der Rechner hinterher, entfällt die Vorschau.
         Scheitert ein einzelnes Stück, läuft der Rest weiter; an der Stelle steht dann GAP im Text
         und stats["failed"] zählt mit – die Tonaufnahme darf in dem Fall nicht gelöscht werden.
@@ -574,7 +711,8 @@ class Transcriber:
         stats = stats if stats is not None else {}
         stats.setdefault("failed", 0)
         stats.setdefault("chunks", 0)
-        seg, seen, cost = Segmenter(), 0, 0.0
+        cut, seen, cost = self.sections(SECTION), 0, 0.0
+        shown = []                       # Vorschau der fertigen Äußerungen im offenen Abschnitt
         turns = stats.get("turns")       # sprecher.Turns oder None; die Wörter mit Zeitpunkt landen in stats["words"]
 
         def pieces():
@@ -589,16 +727,19 @@ class Transcriber:
                     except Exception:
                         log.exception("Sprechertrennung abgebrochen, der Text läuft ohne Sprecherzeilen weiter")
                         turns = stats["turns"] = None
-                got = seg.feed(block)
+                got = cut.feed(block)
                 if got:
                     seen = 0
+                    shown.clear()
                     yield from got
-                n = len(seg.cur)
-                if (idle and on_glimpse and seg.speech and (n - seen) * FRAME >= max(GLIMPSE, 3 * cost) * RATE
+                n, new = len(seg.cur), len(cut.said) > len(shown)
+                if (idle and on_glimpse and (new or (seg.speech and (n - seen) * FRAME >= max(GLIMPSE, 3 * cost) * RATE))
                         and idle() and not cancelled()):
                     began = time.time()
                     try:
-                        text = self.glimpse(np.concatenate(seg.cur))
+                        for audio in cut.said[len(shown):]:
+                            shown.append(self.glimpse(audio))
+                        text = " ".join(t for t in shown + [self.glimpse(np.concatenate(seg.cur)) if seg.speech else ""] if t)
                     except Exception:
                         log.exception("Vorschau nicht berechenbar")
                         idle = None                     # nicht bei jedem Block erneut scheitern
@@ -606,17 +747,18 @@ class Transcriber:
                     seen, cost = n, time.time() - began
                     if text:
                         on_glimpse(text)
-            yield from seg.flush()
+            yield from cut.flush()
 
-        for chunk, still in pieces():
+        seg = cut.seg
+        for part in pieces():
             if cancelled():
                 break
-            done += len(chunk) / RATE
+            done += len(part.audio) / RATE
             stats["chunks"] += 1
-            if not still and len(chunk) >= 0.2 * RATE:
-                began, timed = done - len(chunk) / RATE, [] if "words" in stats else None
+            if not part.still and part.end >= 0.2 * RATE:
+                began, timed = done - len(part.audio) / RATE, [] if "words" in stats else None
                 try:
-                    text = self.recognize(chunk, timed)
+                    text = self.section(part, timed)
                 except Exception:
                     log.exception("Stück bei %.0f s nicht erkannt", done)
                     stats["failed"] += 1
@@ -630,22 +772,17 @@ class Transcriber:
         return join_parts(texts)
 
     def transcribe(self, audio: np.ndarray) -> str:
-        parts = []
-        for chunk in split_long(audio):
-            if len(chunk) < 0.1 * RATE:
-                continue
-            text = self.recognize(chunk)
-            if text:
-                parts.append(text)
-        return " ".join(parts)
+        cut = self.sections()
+        parts = [self.section(p) for p in cut.feed(audio) + cut.flush() if not p.still and p.end >= 0.1 * RATE]
+        return " ".join(t for t in parts if t)
 
 
 class Ahead:
-    """Vorarbeit beim Diktat per Taste: Fertige Äußerungen werden schon erkannt, während noch gesprochen wird.
+    """Vorarbeit beim Diktat per Taste: Fertige Abschnitte werden schon erkannt, während noch gesprochen wird.
 
-    Nach dem Loslassen fehlt dann nur noch die letzte Äußerung; die Wartezeit wächst nicht mehr mit der Länge des
+    Nach dem Loslassen fehlt dann nur noch der letzte Abschnitt; die Wartezeit wächst nicht mehr mit der Länge des
     Diktats. Am Text ändert sich nichts: Der Ton wird an denselben Stellen geteilt wie in Transcriber.transcribe
-    (der Segmenter arbeitet unabhängig von der Blockgröße), und jedes Stück läuft durch dasselbe recognize().
+    (Segmenter und Sections arbeiten unabhängig von der Blockgröße), und jeder Abschnitt läuft durch dasselbe section().
     Passt die Vorarbeit nicht genau zum fertigen Ton oder scheitert sie, gibt finish() None zurück; der Aufrufer
     erkennt dann wie bisher den ganzen Ton.
     """
@@ -657,7 +794,7 @@ class Ahead:
         self.taken = 0           # so viele Blöcke des Mikrofons sind abgeholt
         self.samples = 0         # so viele Samples hat der Segmenter gesehen
         self.tail = None         # der letzte Block, zum Abgleich mit dem fertigen Ton
-        self.early = 0           # Äußerungen, die vor dem Loslassen erkannt waren
+        self.early = 0           # Abschnitte, die vor dem Loslassen erkannt waren
         self.failed = False
         self._halt = threading.Event()
         self._thread = threading.Thread(target=self._run, name="vorarbeit", daemon=True)
@@ -670,7 +807,7 @@ class Ahead:
 
     def _run(self):
         try:
-            self.seg = Segmenter()
+            self.seg = self.tr.sections()
             while not self._halt.is_set():
                 new = self.rec._frames[self.taken:]
                 if not new:
@@ -682,16 +819,16 @@ class Ahead:
                     self.taken += 1
                     self.samples += len(block)
                     self.tail = block
-                    for chunk, still in self.seg.feed(block):
-                        self._piece(chunk, still)
+                    for part in self.seg.feed(block):
+                        self._piece(part)
                         self.early = len(self.parts)
         except Exception:
             log.exception("Vorarbeit beim Diktat abgebrochen, der Text entsteht wie bisher aus dem ganzen Ton")
             self.failed = True
 
-    def _piece(self, chunk, still):
-        if len(chunk) and not still and len(chunk) >= 0.1 * RATE:
-            text = self.tr.recognize(chunk)
+    def _piece(self, part):
+        if not part.still and part.end >= 0.1 * RATE:
+            text = self.tr.section(part)
             if text:
                 self.parts.append(text)
 
@@ -711,14 +848,15 @@ class Ahead:
             return None                         # der fertige Ton ist nicht der, den die Vorarbeit gehört hat
         try:
             rest = audio[self.samples:]
-            for chunk, still in (self.seg.feed(rest) if len(rest) else []) + self.seg.flush():
-                self._piece(chunk, still)
+            for part in (self.seg.feed(rest) if len(rest) else []) + self.seg.flush():
+                self._piece(part)
         except Exception:
             log.exception("Vorarbeit beim Diktat abgebrochen, der Text entsteht wie bisher aus dem ganzen Ton")
             return None
         return " ".join(self.parts)
 
 
+MARK = re.compile(r"<unk>[^<]*<unk>\s?|<unk>")       # „<unk>Rednerwechsel<unk>“: Vermerk aus den Trainingstexten, kein Text
 LEADING = re.compile(r"^(?:hey|hello|hi|thank you|thanks)[!.]\s+(?=\S)", re.IGNORECASE)
 _UNIT = r"(?:mg|µg|g|ml|IE|I\.E\.|Einheiten|Hub|Hübe)"
 TIDY = [

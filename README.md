@@ -255,9 +255,10 @@ vollständig zurückkommen. Schwellen und Schritte: technische Dokumentation, Ab
 Langzeittest (`tests/langzeit`): eine Stunde vorgelesenes Diktat, 370 Sätze, durch die echte
 Verarbeitungskette. Ergebnis und Vergleich stehen in `tests/langzeit/ERGEBNIS.md`.
 
-- Das Modell erkennt zuverlässig nur einzelne Äußerungen. Enthält ein Stück eine Sprechpause oder
-  ist es länger als etwa 23 Sekunden, lässt es Satzteile weg. Die App schneidet deshalb an jeder
-  Sprechpause ab 0,3 Sekunden und nie später als nach 12 Sekunden.
+- Das Modell hört Abschnitte bis 20 Sekunden; nach zwei Sekunden Pause beginnt ein neuer, beim Diktat per Taste schon an
+  der ersten Sprechpause nach acht Sekunden, wenn der Rechner nicht schnell genug für mehr ist. Den Satz davor zu kennen
+  hilft ihm, längerer Ton verleitet es aber dazu, einen Satz wegzulassen oder am Schluss ein Ende zu erfinden. Die App
+  hört verdächtige Stellen und jedes Abschnittsende deshalb einzeln nach und gleicht ab.
 - Sprechpausen erkennt Silero VAD am Klang, unabhängig von der Lautstärke.
 - Reine Stille wird nicht erkannt, weil das Modell daraus gelegentlich Wörter erfindet. Dafür müssen
   zwei Prüfungen übereinstimmen (Silero hört keine Sprache, der Pegel hebt sich nicht vom
@@ -269,7 +270,9 @@ Verarbeitungskette. Ergebnis und Vergleich stehen in `tests/langzeit/ERGEBNIS.md
 - Gemessen ist an fünf ärztlichen Diktaten eines Sprechers (9,0 % Wortfehler, mit Fachkorrektur durch ein großes
   Sprachmodell 7,5 %; drei Cloud-Dienste für ärztliche Dokumentation 8,3 %, 9,7 % und 9,7 %), an neun fremden ärztlichen Diktaten aus Med-Dictate von
   Corti (32 Minuten, sieben Fachgebiete: 16,7 %, mit Fachkorrektur 13,7 %), an 395 vorgelesenen Arztbrief-Sätzen
-  (10,2 %, mit Fachkorrektur 8,4 %) und an echten Aufnahmen aus MultiMed (12,3 %). Dialekt und laute Umgebung sind
+  (10,2 %, mit Fachkorrektur 8,4 %) und an echten Aufnahmen aus MultiMed (12,3 %). Seit 2.7.0 hört die App ganze
+  Abschnitte; an 530 deutschen Aufnahmen aus sechs öffentlichen Sammlungen sank der Wortfehler dadurch von 8,0 auf 6,9 %
+  beim Diktat und 6,7 % bei Aufnahmen und Dateien. Dialekt und laute Umgebung sind
   damit nicht belegt. Jeder Text muss vor der Übernahme gegengelesen werden.
 - In Fenster, die mit Adminrechten laufen, kann die App nicht einfügen.
 

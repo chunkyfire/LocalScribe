@@ -895,3 +895,70 @@ Korrektur waren es 26 geänderte Kontrollsätze und 9,5 % Wortfehler. Jetzt sind
 
 Lesart: Die Zahlen überschätzen den Gewinn, weil dieselben künstlichen Stimmen die Wörter ausgesucht haben. An echten
 Diktaten brachte derselbe Weg 67 auf 81 % (Abschnitt davor). Nicht gemessen: eine echte Stimme in der App.
+
+## Abschnitte statt einzelner Äußerungen (26.12.2026, ab 2.7.0): eingebaut
+
+Bis 2.6.1 hörte das Modell jede Äußerung für sich, geschnitten an jeder Sprechpause ab 0,3 Sekunden. Der Grund stand fest:
+In längerem Ton lässt es Sätze weg. Der Preis war bis dahin nicht gemessen: Ohne den Satz davor verhört es sich, und aus
+Atem und Räuspern werden englische Einwürfe.
+
+Jetzt hört es Abschnitte bis 20 Sekunden samt den kurzen Pausen darin und gleicht verdächtige Stellen mit der einzelnen
+Äußerung ab (`engine.Sections`, `Transcriber.section`, `engine.mend`). Beim Diktat per Taste endet ein Abschnitt an der ersten
+Sprechpause nach acht Sekunden, damit beim Loslassen wenig offen ist; schafft der Rechner 20 Sekunden Ton in höchstens einer
+Sekunde, gelten auch dort die vollen 20.
+
+Gemessen über den Weg der App (Schnitt, Dekodieren mit Wortschatz, Filter, Nachbearbeitung; ohne Fachkorrektur), Wortfehler in
+Prozent. Klammer: Spanne, in der die Änderung mit 95 % Wahrscheinlichkeit liegt (Aufnahmen neu gezogen).
+
+An Aufnahmen, die beim Entwerfen nicht benutzt wurden (530 Aufnahmen, 84 Minuten):
+
+| | einzeln (bis 2.6.1) | Abschnitte ab 8 s (Diktat) | Abschnitte bis 20 s (Aufnahme, Dateien) | Änderung bei 20 s |
+|---|---|---|---|---|
+| Hörbücher (MLS) | 5,7 | 4,6 | 4,3 | −1,5 (−2,4 bis −0,6) |
+| vorgelesene Arztbrief-Sätze | 6,8 | 5,8 | 5,8 | −1,0 (−1,7 bis −0,3) |
+| Medizin-Aufnahmen (MultiMed) | 8,9 | 8,4 | 8,7 | −0,2 (−0,9 bis +0,6) |
+| stockendes, freies Sprechen | 11,3 | 6,7 | 4,5 | −6,8 (−10,1 bis −4,1) |
+| Reden im EU-Parlament (VoxPopuli) | 11,0 | 9,8 | 9,8 | −1,2 (−2,3 bis −0,2) |
+| vorgelesene Sätze (FLEURS) | 5,2 | 4,9 | 4,9 | −0,3 (−1,0 bis +0,4) |
+| **alle** | **8,0** | **6,9** | **6,7** | −1,3 (−1,8 bis −0,9) |
+
+An den Reihen, an denen entworfen wurde:
+
+| | einzeln (bis 2.6.1) | Abschnitte ab 8 s (Diktat) | Abschnitte bis 20 s (Aufnahme, Dateien) | Änderung bei 20 s |
+|---|---|---|---|---|
+| ärztliche Diktate (Corti Med-Dictate) | 13,4 | 13,1 | 12,6 | −0,8 (−2,1 bis +0,1) |
+| Medizin-Aufnahmen (MultiMed) | 10,5 | 9,9 | 9,8 | −0,7 (−1,4 bis +0,0) |
+| stockendes, freies Sprechen | 10,7 | 7,0 | 5,4 | −5,4 (−7,9 bis −3,3) |
+| vorgelesene Sätze, mehrere Sprecher | 6,5 | 4,8 | 4,8 | −1,8 (−2,5 bis −1,1) |
+| Reden im EU-Parlament (VoxPopuli) | 9,2 | 8,6 | 8,6 | −0,7 (−1,2 bis −0,2) |
+| vorgelesene Sätze (FLEURS) | 4,6 | 3,2 | 3,7 | −0,9 (−2,1 bis +0,2) |
+| **alle** | **9,7** | **8,6** | **8,4** | −1,3 (−1,8 bis −0,9) |
+
+Ohne den Abgleich wird es bei schnellen Wechseln schlechter statt besser: MultiMed 14,6 % statt rund 10,5 %.
+
+Wartezeit nach dem Loslassen, 40 Abbrüche an zufälligen Stellen der Corti-Diktate, zwei Rechenfäden eines Cloud-Rechners
+(ein Bürorechner hat meist vier oder mehr):
+
+| | im Mittel (Median) | 9 von 10 unter | längste |
+|---|---|---|---|
+| einzelne Äußerungen (bis 2.6.1) | 0,9 bis 1,0 s | 1,6 s | 1,8 s |
+| Abschnitte ab 8 s (langsame Rechner) | 1,0 bis 1,1 s | 2,1 s | 4,5 s |
+| Abschnitte ab 12 s | 2,1 s | 3,5 s | 5,2 s |
+| Abschnitte bis 20 s | 3,1 s | 5,2 s | 6,3 s |
+
+Dasselbe auf einem i7-13700KF, 60 Abbrüche in fünf eigenen Diktaten von 32 bis 91 Sekunden. Der Rechner braucht 0,04 Sekunden
+je Sekunde Ton, die App wählt dort die vollen 20 Sekunden:
+
+| | im Mittel (Median) | 9 von 10 unter | längste |
+|---|---|---|---|
+| einzelne Äußerungen (bis 2.6.1) | 0,2 s | 0,4 s | 0,5 s |
+| Abschnitte ab 8 s | 0,3 s | 0,5 s | 1,1 s |
+| Abschnitte bis 20 s | 0,7 s | 1,3 s | 1,5 s |
+
+Rechenzeit für ganze Dateien: rund ein Drittel mehr als bisher.
+
+Dabei gefunden und behoben: Mit Zeitpunkten je Wort (Sprecher trennen, ab Werk an auf den Seiten Aufnahme und Datei) fiel die
+Erkennung auf das einfache Dekodieren zurück; Wortschatz und Klangvorlagen blieben dort ohne Wirkung. An den Corti-Diktaten
+kostete das rund zwei Prozentpunkte (15,2 statt 13,3 %).
+
+Nicht gemessen: Dialekt, laute Umgebung, eine einzelne Stimme über Wochen.

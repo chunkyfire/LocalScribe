@@ -1,4 +1,5 @@
 """Fassung 0.8: Schreibweisen, Stimmtraining, Sprecher trennen, Fachkorrektur mit Türsteher, Modellordner."""
+import types
 import json
 import pathlib
 import re
@@ -232,17 +233,23 @@ class _LoudVad:
         return 0.9 if float(np.sqrt(np.mean(frame * frame))) > 0.05 else 0.02
 
 
-class _Heard:
+class _Heard(engine.Transcriber):
     """Erkennung, die festhält, welche Stücke sie bekommen hat."""
 
-    def __init__(self, fail_at=None):
-        self.seen, self.fail_at = [], fail_at
+    def __init__(self, fail_at=None, sections=True):
+        super().__init__(dict(config.DEFAULTS, sections=sections))
+        self.loaded, self.seen, self.fail_at = "de", [], fail_at
 
-    def recognize(self, chunk):
+    def recognize(self, chunk, words=None, pieces=None):
         if self.fail_at is not None and len(self.seen) >= self.fail_at:
             raise RuntimeError("Erkennung kaputt")
         self.seen.append(len(chunk))
-        return f"{len(chunk)}:{float(np.abs(chunk).sum()):.3f}"
+        text = f"{len(chunk)}:{float(np.abs(chunk).sum()):.3f}"
+        if words is not None:
+            words.append((text, 0.0))
+        if pieces is not None:
+            pieces.extend(np.arange(0, len(chunk) / 16000, 0.3))        # überall steht etwas: keine Lücke
+        return text
 
 
 _vad, engine.Vad = engine.Vad, _LoudVad
@@ -250,7 +257,7 @@ _rng = np.random.default_rng(7)
 _loud = lambda sec: (_rng.standard_normal(int(sec * 16000)) * 0.2).astype(np.float32)
 _soft = lambda sec: (_rng.standard_normal(int(sec * 16000)) * 0.001).astype(np.float32)
 _take = np.concatenate([_soft(0.4), _loud(2.1), _soft(0.7), _loud(13.5), _soft(0.5), _loud(0.9), _soft(1.2), _loud(3.3),
-                        _soft(0.45), _loud(1.7)])       # sechs Äußerungen, eine länger als ein Stück sein darf
+                        _soft(0.45), _loud(1.7), _soft(2.6), _loud(2.4), _soft(0.6), _loud(0.8), _soft(3.0), _loud(1.1)])
 
 
 def _live(heard, wait=True, sizes=(160, 441, 1600, 512, 37, 3000)):
@@ -269,13 +276,89 @@ def _live(heard, wait=True, sizes=(160, 441, 1600, 512, 37, 3000)):
     return ahead, rec.stop()
 
 
-_ref = engine.Transcriber.transcribe(_Heard(), _take)          # der bisherige Weg: der ganze Ton nach dem Loslassen
+def _cut(longest, sizes, enough=20.0):
+    """Den Ton in Blöcken wechselnder Größe durch Sections schicken."""
+    cut, out, pos, k = engine.Sections(longest, enough=enough), [], 0, 0
+    while pos < len(_take):
+        n = sizes[k % len(sizes)]
+        out += cut.feed(_take[pos:pos + n])
+        pos, k = pos + n, k + 1
+    return out + cut.flush()
+
+
+_whole, _bits = _cut(20.0, (len(_take),)), _cut(20.0, (160, 441, 1600, 512, 37, 3000))
+check("Abschnitte: kein Sample geht verloren, keiner ist länger als 20 s",
+      np.array_equal(np.concatenate([p.audio for p in _whole]), _take) and max(len(p.audio) for p in _whole) <= 20 * 16000)
+check("Abschnitte: derselbe Schnitt bei jeder Blockgröße",
+      [(len(p.audio), p.spans, p.end, p.still) for p in _whole] == [(len(p.audio), p.spans, p.end, p.still) for p in _bits],
+      [len(p.audio) for p in _whole])
+_said = [p for p in _whole if not p.still]
+check("Abschnitte: kurze Pausen gehören dazu, eine lange trennt", len(_said) >= 4 and max(len(p.spans) for p in _said) >= 3
+      and len(_said[-1].spans) == 1 and len(_said[-2].spans) == 2, [len(p.spans) for p in _said])
+_key, _keyb = _cut(20.0, (len(_take),), engine.ENOUGH), _cut(20.0, (160, 441, 1600, 512, 37, 3000), engine.ENOUGH)
+check("Diktat per Taste: Ab 8 s endet ein Abschnitt an der nächsten Sprechpause, bei jeder Blockgröße gleich",
+      [(len(p.audio), p.spans, p.end) for p in _key] == [(len(p.audio), p.spans, p.end) for p in _keyb]
+      and all(p.spans[-1][0] < 8 * 16000 for p in _key if p.spans)
+      and np.array_equal(np.concatenate([p.audio for p in _key]), _take), [round(len(p.audio) / 16000, 1) for p in _key])
+_seg = engine.Segmenter()
+_old = [len(c) for c, still in _seg.feed(_take) + _seg.flush() if not still]
+_each = [p for p in _cut(0, (160, 441, 1600)) if not p.still]
+check("Abschnitte abgeschaltet: jede Äußerung für sich, wie bis 2.6.1",
+      [len(p.audio) for p in _each] == _old and all(p.end == len(p.audio) for p in _each), (len(_each), len(_old)))
+_live_cut = engine.Sections()
+_got = _live_cut.feed(np.concatenate([_loud(1.5), _soft(2.6)]))
+check("Abschnitte: Nach langer Pause wird nicht auf das nächste Wort gewartet", [p.still for p in _got if p.spans] == [False])
+_t = _Heard(); _t.loaded = "multi"
+check("Abschnitte nur beim deutschen Modell und abschaltbar (\"sections\")", config.DEFAULTS.get("sections") is True
+      and _Heard().sections().longest == 20 * 16000 and _t.sections().longest == 0 and _Heard(sections=False).sections().longest == 0)
+
+
+_t, _enough = _Heard(), []
+for _t.pace in (None, 0.03, 0.12):
+    _enough.append(_t.sections().enough // 16000)
+check("Diktat per Taste: volle Abschnitte nur auf schnellen Rechnern; Aufnahme und Dateien immer", _enough == [8, 20, 8]
+      and _t.sections(engine.SECTION).enough == 20 * 16000, _enough)
+
+
+def _w(text, start=0.0, step=0.3):
+    return [(w, start + i * step) for i, w in enumerate(text.split())]
+
+
+_long = _w("Bitte kein Heparin geben.", 2.5)
+check("Abgleich: Ein still weggelassener Satz kommt aus der einzelnen Erkennung zurück",
+      " ".join(w for w, _ in engine.mend(_long, _w("Der Patient blutet."), 0.0, 2.0, True, False)) == "Der Patient blutet. Bitte kein Heparin geben.")
+check("Abgleich: Ohne Lücke bleibt der Abschnitt, wie er ist", engine.mend(_long, _w("Der Patient blutet."), 0.0, 2.0, False, False) is _long)
+_again = _w("ich wollte dir nur sagen", 2.5)
+check("Abgleich: Ein abgebrochener Anlauf wird nicht verdoppelt", engine.mend(_again, _w("ich wollte dir"), 0.0, 2.0, True, False) is _again)
+check("Abgleich: Ein erfundenes Satzende fällt weg",
+      " ".join(w for w, _ in engine.mend(_w("Damit gut. Sie dürfen die Sicherheit nicht mehr so viel", 0.0), _w("Sie dürfen", 0.6), 0.6, 1.4, False, True))
+      == "Damit gut. Sie dürfen")
+check("Abgleich: Ein fehlendes Satzende kommt dazu",
+      " ".join(w for w, _ in engine.mend(_w("Keine Allergien. Kein Fieber", 0.0), _w("Kein Fieber seit gestern Abend.", 0.6), 0.6, 2.2, False, True))
+      == "Keine Allergien. Kein Fieber seit gestern Abend.")
+class _Model:
+    """Antwortet wie onnx-asr mit Zeitpunkten."""
+    def __init__(self, *tokens):
+        self.tokens = tokens
+
+    def with_timestamps(self):
+        return self
+
+    def recognize(self, chunk, sample_rate=16000, **kw):
+        return types.SimpleNamespace(text="".join(self.tokens).strip(), tokens=list(self.tokens), timestamps=[0.1 * i for i in range(len(self.tokens))])
+
+
+_t = engine.Transcriber(dict(config.DEFAULTS)); _t.loaded, _t.arm = "de", lambda: None
+_t.model, _ws = _Model(" Thank", " you", ".", " Der", " Bauch", " <unk>", "Redner", "wechsel", "<unk>", " ist", " weich", "."), []
+check("Englischer Einwurf und Vermerk „Rednerwechsel“ fallen weg, im Text und bei den Wörtern",
+      _t.recognize(np.zeros(48000, np.float32), _ws) == "Der Bauch ist weich." and [w for w, _ in _ws] == ["Der", "Bauch", "ist", "weich."], _ws)
+_ref = _Heard().transcribe(_take)                              # der bisherige Weg: der ganze Ton nach dem Loslassen
 _h = _Heard()
 _a, audio = _live(_h)
 _early, _text = _a.early, _a.finish(audio)
-check("Vorarbeit: derselbe Text wie aus dem ganzen Ton; beim Loslassen fehlt nur noch die letzte Äußerung",
-      len(audio) == len(_take) and _text == _ref and _ref.count(" ") >= 5 and _early == len(_h.seen) - 1,
-      f"{_early} von {len(_h.seen)} vorab")
+check("Vorarbeit: derselbe Text wie aus dem ganzen Ton; beim Loslassen fehlt nur noch der letzte Abschnitt",
+      len(audio) == len(_take) and _text == _ref and _ref.count(" ") >= 3 and _early == len(_a.parts) - 1,
+      f"{_early} von {len(_a.parts)} vorab")
 _a, audio = _live(_Heard(), wait=False)
 check("Vorarbeit: Wird losgelassen, bevor sie nachgekommen ist, holt sie den Rest aus dem fertigen Ton",
       _a.finish(audio) == _ref)

@@ -1,3 +1,18 @@
+## LocalScribe 2.7.0
+
+- **Weniger Hörfehler.** LocalScribe hört jetzt zusammenhängende Abschnitte bis 20 Sekunden statt einzelner Satzstücke und
+  kennt damit den Satz davor. Lässt das Sprachmodell dabei etwas weg oder erfindet am Schluss ein Ende, hört die App die
+  Stelle noch einmal einzeln nach. Gemessen an 530 deutschen Aufnahmen, die beim Entwickeln nicht benutzt wurden: bisher
+  8,0 % falsche Wörter, jetzt 6,9 % beim Diktat und 6,7 % bei Aufnahmen und Dateien. Am meisten hilft es, wenn jemand
+  stockend und mit vielen kurzen Pausen spricht (11,3 auf 6,7 und 4,5 %). An neun ärztlichen Diktaten ist der Gewinn kleiner:
+  13,4 auf 13,1 und 12,6 %.
+- **Der Text steht weiter schnell da.** Die App misst, wie schnell der Rechner ist. Auf einem schnellen wartest du nach dem
+  Loslassen im Mittel 0,7 statt 0,2 Sekunden und bekommst dafür den genaueren Text. Auf einem langsamen hört die App beim
+  Diktat per Taste kürzere Abschnitte, und die Wartezeit steigt nur um rund 0,1 Sekunden.
+- **Dein Wortschatz gilt jetzt auch, wenn Sprecher getrennt werden.** Auf den Seiten Aufnahme und Datei ist „Sprecher
+  trennen“ ab Werk an. Eigene Begriffe und eingesprochene Wörter halfen dort bisher beim Erkennen nicht mit.
+- **Kein „Rednerwechsel“ mehr im Text.** Das Sprachmodell schrieb diesen Vermerk selten von sich aus dazu.
+
 ## LocalScribe 2.6.1
 
 - **Handy als Mikrofon schickt Aufnahmen nach.** Ist der Rechner gerade nicht erreichbar oder lädt das Sprachmodell noch,

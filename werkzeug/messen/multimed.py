@@ -52,7 +52,7 @@ with open(work / f"multimed_{label}_{split}.jsonl", "w", encoding="utf-8") as f:
         row = table.slice(i, 1).to_pylist()[0]
         try:
             audio = decode(row["audio"]["bytes"])
-            hyp = " ".join(t.model.recognize(c, sample_rate=16000) for c in engine.split_long(audio))
+            hyp = t.transcribe(audio)
         except Exception as e:
             hyp, audio = "!" + str(e), np.zeros(0)
         total += len(audio) / 16000

@@ -132,8 +132,7 @@ def step_wortfehler(args) -> tuple:
     for audio, ref in pairs:
         _, blocks = engine.decode_file(str(audio))
         sound = np.concatenate(list(blocks))
-        heard = " ".join(t.model.recognize(c, sample_rate=16000) for c in engine.split_long(sound))
-        heard = engine.postprocess(heard, cfg)
+        heard = engine.postprocess(t.transcribe(sound), cfg)
         want = eigene.norm(ref.read_text(encoding="utf-8-sig"))
         wrong += eigene.errors(want, eigene.norm(heard))
         total += len(want)

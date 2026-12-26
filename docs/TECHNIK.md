@@ -192,18 +192,31 @@ Gepackt mit PyInstaller zu einem Ordner mit `LocalScribe.exe`; `build.ps1` strei
 ## 5. Vom Ton zum Text
 
 1. **Aufnahme** mit 16 kHz mono (`sounddevice`). Der Ton liegt nur im Arbeitsspeicher.
-2. **Stücke**: Die Pausenerkennung teilt an Sprechpausen (ab 0,3 Sekunden) in Stücke von höchstens 12 Sekunden.
-   Auf der Seite Aufnahme kommt eine **Vorschau** dazu: Solange jemand spricht, liest die App die laufende
-   Äußerung etwa jede Sekunde schnell mit (einfaches Dekodieren, `Transcriber.glimpse`) und zeigt das Ergebnis
-   grau an. Der gültige Text entsteht weiter aus der ganzen Äußerung; das Endergebnis ist mit und ohne Vorschau
+2. **Stücke**: Die Pausenerkennung (`engine.Segmenter`) teilt an Sprechpausen (ab 0,3 Sekunden) in Äußerungen von
+   höchstens 12 Sekunden. Seit 2.7.0 hört das deutsche Modell sie nicht mehr einzeln, sondern als **Abschnitt**
+   (`engine.Sections`): zusammenhängender Ton bis 20 Sekunden samt den kurzen Pausen darin; nach zwei Sekunden Pause
+   beginnt ein neuer. So kennt das Modell den Satz davor und verhört sich seltener. Beim Diktat per Taste endet ein
+   Abschnitt schon an der ersten Sprechpause nach acht Sekunden: Je weniger beim Loslassen noch offen ist, desto früher
+   steht der Text da. Schafft der Rechner 20 Sekunden Ton in höchstens einer Sekunde (`Transcriber.pace`, gemessen beim
+   Erkennen), gelten auch dort die vollen 20 Sekunden, wie immer auf der Seite Aufnahme und bei Dateien. Der Preis: In längerem Ton lässt das Modell
+   mitunter einen Satz weg oder erfindet am Schluss ein Ende. Deshalb folgt ein **Abgleich** (`Transcriber.section`,
+   `engine.mend`): Die letzte Äußerung jedes Abschnitts und jede, in der länger als 0,7 Sekunden kein Wortstück steht,
+   wird einzeln nachgehört. Fehlen im Abschnitt mindestens zwei Wörter, gilt die einzelne Erkennung; am Schluss kommt aus
+   ihr auch, was nach dem letzten gemeinsamen Wort steht, wenn sich beide um zwei Wörter unterscheiden. Messung:
+   `werkzeug/messen/ERGEBNIS.md`. Abschaltbar mit `"sections": false`; das mehrsprachige Modell hört weiter jede
+   Äußerung für sich.
+   Auf der Seite Aufnahme kommt eine **Vorschau** dazu: Solange jemand spricht, liest die App den offenen
+   Abschnitt etwa jede Sekunde schnell mit (einfaches Dekodieren, `Transcriber.glimpse`) und zeigt das Ergebnis
+   grau an. Der gültige Text entsteht weiter aus dem ganzen Abschnitt; das Endergebnis ist mit und ohne Vorschau
    dasselbe. Die Vorschau entfällt von selbst, wenn der Rechner mit dem Ton nicht nachkommt, und ist mit
    `"live_preview": false` abschaltbar.
    Beim Diktat per Taste läuft seit 2.4.0 eine **Vorarbeit** (`engine.Ahead`): Ein eigener Faden holt die Blöcke des
-   Mikrofons schon während der Aufnahme, teilt sie mit derselben Pausenerkennung und erkennt jede fertige Äußerung
-   sofort. Nach dem Loslassen fehlt nur noch die letzte; die Wartezeit wächst nicht mehr mit der Länge des Diktats.
-   Die Pausenerkennung arbeitet unabhängig von der Blockgröße, die Stücke und damit der Text sind dieselben wie
-   ohne Vorarbeit (gemessen an fünf Diktaten von 32 bis 91 Sekunden: Texte gleich, Wartezeit 0,06 bis 0,29 statt
-   1,2 bis 3,4 Sekunden auf einem i7-13700KF). `finish()` vergleicht das Gehörte mit dem fertigen Ton; passt es
+   Mikrofons schon während der Aufnahme, teilt sie mit derselben Pausenerkennung und erkennt jeden fertigen Abschnitt
+   sofort. Nach dem Loslassen fehlt nur noch der letzte; die Wartezeit wächst nicht mehr mit der Länge des Diktats.
+   Die Pausenerkennung arbeitet unabhängig von der Blockgröße, die Abschnitte und damit der Text sind dieselben wie
+   ohne Vorarbeit. Wartezeit nach dem Loslassen im Median: auf einem i7-13700KF 0,7 Sekunden (bis 2.6.1 0,2), in 9 von
+   10 Fällen unter 1,3; mit nur zwei Rechenfäden und kürzeren Abschnitten rund 1,1 (bis 2.6.1 rund 1,0), in 9 von 10
+   Fällen unter 2,1. `finish()` vergleicht das Gehörte mit dem fertigen Ton; passt es
    nicht, scheitert ein Stück oder liefert das Mikrofon kein 16 kHz, wird wie bisher der ganze Ton nach dem
    Loslassen erkannt. Abschaltbar mit `"ahead": false`.
    Die Tonbibliothek liest die Geräte nur einmal beim Start ein. LocalScribe fragt deshalb vor jeder Aufnahme bei
@@ -543,7 +556,8 @@ eine noch nicht angenommene Aufnahme weg.
 | `spoken_punctuation` | „Punkt“, „Komma“, „neue Zeile“ als Zeichen schreiben | aus |
 | `mute_others` | andere Töne am PC stumm schalten, solange diktiert wird (Abschnitt 5). Einstellbar unter Einstellungen, Diktat | aus |
 | `system_audio` | Seite Aufnahme: auch aufnehmen, was der PC abspielt (Abschnitt 5; kein Schalter im Fenster). Aus: nur das Mikrofon, und „Andere Töne stumm“ gilt dann auch für die Aufnahme | an |
-| `ahead` | Diktat per Taste: fertige Äußerungen schon beim Sprechen erkennen (Abschnitt 5; kein Schalter im Fenster) | an |
+| `ahead` | Diktat per Taste: fertige Abschnitte schon beim Sprechen erkennen (Abschnitt 5; kein Schalter im Fenster) | an |
+| `sections` | deutsches Modell: Abschnitte bis 20 Sekunden hören statt einzelner Äußerungen (Abschnitt 5; kein Schalter im Fenster) | an |
 | `learn_edits` | aus Verbesserungen im eingefügten Text lernen; liest dafür nach einem Diktat das Feld mit dem Cursor (Abschnitt 6). Einstellbar unter Einstellungen, Diktat, und im Wörterbuch | an |
 | `llm`, `llm_fix` | Sprachmodell-Server und Fachkorrektur. Die Fachkorrektur nimmt bei OpenRouter und Noirdoc das schnelle Modell aus `llm.QUICK`, sonst das gewählte. Sie fragt nur an, wenn der Text ein unbekanntes Wort, eine eigene Berichtigung oder Fachsprache enthält (`korrektor.clinical`): Alltagstext wie eine Mail geht nicht hinaus und wartet nicht. Beim Start lädt `korrektor.warm` im Hintergrund Lexikon und Namenserkennung, damit das erste Diktat nicht darauf wartet. Den API-Schlüssel liest `llm.get_key` je Programmlauf einmal aus dem Schlüsselspeicher | aus |
 | `llm_profiles`, `llm_models` | gespeicherte Anbieter (Name, Adresse, Modell; der Schlüssel liegt im Windows-Schlüsselspeicher) und eigene Modellnamen je Server. Die kurze Liste je Anbieter steht in `llm.PICKS`, das erste ist die Vorgabe | leer |
@@ -557,7 +571,7 @@ eine noch nicht angenommene Aufnahme weg.
 | `field`, `training_scores` | Fachrichtung im Stimmtraining; Messungen mit Prüfsätzen (Zeitpunkt, Wortfehler, Trainingsminuten) | leer |
 | `phone` | Handy als Mikrofon | aus |
 | `model_dir` | eigener Ordner mit den Sprachmodellen, zum Beispiel ein Netzlaufwerk | leer |
-| `live_preview` (nur Datei) | Vorschau auf die laufende Äußerung in der Aufnahme | an |
+| `live_preview` (nur Datei) | Vorschau auf das gerade Gesprochene in der Aufnahme | an |
 | `threads` (nur Datei) | Zahl der Rechen-Threads; 0 überlässt es der Laufzeit | 0 |
 
 ## 10. Bauen und Prüfen
@@ -620,6 +634,8 @@ Wortfehlerrate nach der Nachbearbeitung, ohne Sprachmodell-Korrektur. Methode, E
 |---|---|---|
 | fünf eigene ärztliche Diktate (412 Wörter, ein Sprecher) | 8,3 % | Drei Cloud-Dienste für ärztliche Dokumentation: 8,3 %, 9,7 %, 9,7 %. Lokal: Whisper Large v3 Turbo Deutsch mit Wortliste 14,1 %, VibeVoice 16,3 % |
 | Corti Med-Dictate, neun echte Diktate, 33 Minuten | 15,4 % mit Kernliste; 11,1 % mit dem Wortschatz aus den eigenen Texten | 16,6 % ohne Wortschatz beim Dekodieren |
+| 530 deutsche Aufnahmen aus sechs öffentlichen Sammlungen, 84 Minuten (seit 2.7.0) | 6,9 % beim Diktat, 6,7 % auf der Seite Aufnahme und bei Dateien | bis 2.6.1 8,0 % |
+| Corti Med-Dictate, neuer Schnitt (andere Zählweise als oben) | 13,1 % beim Diktat, 12,6 % auf der Seite Aufnahme und bei Dateien; mit neun Aufnahmen statistisch nicht gesichert | bis 2.6.1 13,4 % |
 | dieselben mit Fachkorrektur durch ein Sprachmodell (älterer Stand, ohne Wortschatz beim Dekodieren) | 7,5 % und 13,7 % | – |
 | 60 erfundene Sätze aus Büro, Verwaltung, IT und Klinik, vier künstliche Stimmen (seit 2.3.1) | 7,1 % mit Grundwortschatz | 12,5 % ohne |
 

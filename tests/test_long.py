@@ -131,21 +131,22 @@ def after_rec():
     check("Aufnahme: Sicherungsdatei danach gelöscht", not (config.DIR / "aufnahmen" / "test.wav").exists())
     # Ein Stück scheitert: Rest läuft weiter, Stelle ist markiert, Ton bleibt liegen
     result.clear()
-    real = ctl.transcriber.model.recognize
+    real = ctl.transcriber.model.with_timestamps      # diesen Weg geht jeder Abschnitt seit 2.7.0
     calls = []
 
-    def flaky(chunk, **kw):
-        calls.append(1)
-        if len(calls) == 2:
-            raise RuntimeError("Testfehler")
-        return real(chunk, **kw)
-    ctl.transcriber.model.recognize = flaky
+    class Flaky:
+        def recognize(self, chunk, **kw):
+            calls.append(1)
+            if len(calls) == 2:
+                raise RuntimeError("Testfehler")
+            return real().recognize(chunk, **kw)
+    ctl.transcriber.model.with_timestamps = Flaky
     record("kaputt.wav")
     wait(lambda: "text" in result, after_flaky, real)
 
 
 def after_flaky(real):
-    ctl.transcriber.model.recognize = real
+    ctl.transcriber.model.with_timestamps = real
     kept = config.DIR / "aufnahmen" / "kaputt.wav"
     check("Fehler in einem Stück: Rest wird trotzdem erkannt", result["err"] == "" and len(result["text"].split()) > 90)
     check("Fehler in einem Stück: Stelle markiert und gezählt", engine.GAP in result["text"] and job.failed == 1)

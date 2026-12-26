@@ -26,7 +26,7 @@ with open(out, "w", encoding="utf-8") as f:
         _, blocks = engine.decode_file(path)
         audio = np.concatenate(list(blocks))
         start = time.time()
-        hyp = " ".join(t.model.recognize(c, sample_rate=16000) for c in engine.split_long(audio))
+        hyp = t.transcribe(audio)
         f.write(json.dumps({"name": pathlib.Path(path).stem, "hyp": hyp, "sec": round(len(audio) / 16000, 1),
                             "rechenzeit": round(time.time() - start, 1)}, ensure_ascii=False) + "\n")
 print("fertig", flush=True)

@@ -158,6 +158,12 @@ class Asr:
 
 asr, plain = Asr(), beam.decode
 beam.decode = lambda a, e, b, bias, nbest=1: [(*tokens(["Der", "Patient", "hat", "Dysphne"], at), 0.0)]
+heard, beam.decode = beam.decode, lambda a, e, b, bias, nbest=1: [(*tokens(["Der", "Patient", "hat", "Dyspnoe"], at), 0.0)]
+beam.install(asr, ["Dyspnoe"], 8)
+got = next(iter(asr._decoding(np.zeros((1, 40, 1024), np.float32), [40], need_logprobs="yes")))
+check("Der Wortschatz gilt auch, wenn Zeitpunkte verlangt werden (Sprecher trennen, Abschnitte)",
+      text(got[0]) == "Der Patient hat Dyspnoe" and got[2] is None, text(got[0]))
+beam.decode = heard
 beam.install(asr, ["Dyspnoe"], 8, sounds=S)
 ids, times, _ = next(iter(asr._decoding(g[None], np.array([len(g)]))))
 check("Die Erkennung schreibt das eingesprochene Wort", text(ids) == "Der Patient hat Dyspnoe" and len(ids) == len(times), text(ids))

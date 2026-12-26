@@ -1,2 +1,2 @@
 """LocalScribe – lokales Diktieren per Tastenkürzel (Parakeet, läuft auf der CPU)."""
-__version__ = "2.6.1"
+__version__ = "2.7.0"

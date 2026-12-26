@@ -1,4 +1,4 @@
-Stückliste der Modelle und Bibliotheken: LocalScribe 2.6.1
+Stückliste der Modelle und Bibliotheken: LocalScribe 2.7.0
 ============================================================
 Dieselben Angaben maschinenlesbar: LocalScribe.cdx.json (CycloneDX 1.7).
 

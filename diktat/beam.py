@@ -186,12 +186,13 @@ def install(model, terms, beam=8, weight=2.0, sounds=None):
         simple = list(plain(encoder_out, encoder_out_lens, **kwargs))
         for e, n, (tokens, times, logprobs) in zip(encoder_out, encoder_out_lens, simple):
             found, at, _ = decode(asr, e[: int(n)], beam, bias)[0]
-            # Die Suche überspringt selten eine unsichere Passage ganz: dann gilt die einfache Lesart.
-            if kwargs.get("need_logprobs") or words(found) < words(list(tokens)) - 2:
+            # Die Suche überspringt selten eine unsichere Passage ganz: dann gilt die einfache Lesart. Wer Zeitpunkte
+            # anfordert, verlangt bei onnx-asr zugleich Wahrscheinlichkeiten; gebraucht werden sie nirgends (None).
+            if words(found) < words(list(tokens)) - 2:
                 found, at = tokens, times
             else:
                 logprobs = None
-            if sounds and not kwargs.get("need_logprobs"):
+            if sounds:
                 try:
                     before = found
                     found, at = sounds.apply(asr._vocab, found, at, e[: int(n)])

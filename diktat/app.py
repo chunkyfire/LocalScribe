@@ -509,7 +509,7 @@ class Diktat(QtCore.QObject):
         else:
             self.prompt = self.cfg["llm"].get("auto_prompt") or "" if self.cfg["llm"].get("enabled") else ""
         self.recording = True
-        # fertige Äußerungen schon beim Sprechen erkennen (engine.Ahead); "ahead": false in config.json schaltet es ab
+        # fertige Abschnitte schon beim Sprechen erkennen (engine.Ahead); "ahead": false in config.json schaltet es ab
         self.ahead = (engine.Ahead(self.recorder, self.transcriber)
                       if self.cfg.get("ahead", True) and engine.Ahead.fits(self.recorder) else None)
         self.learner.flush()                 # eine Verbesserung am letzten Diktat noch mitnehmen

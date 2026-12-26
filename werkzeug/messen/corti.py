@@ -4,7 +4,7 @@
 
 Die Aufnahmen stammen von Corti-Mitarbeitenden, ohne Patientendaten, mit Wortlaut-Transkript und formatierter
 Fassung (Lizenz: CDLA-Permissive-2.0 mit Zusatz von Corti, Nutzung zur Auswertung erlaubt). Erkannt wird wie in der
-App mit Schnitt an Sprechpausen. Schreibt corti_<modell>.jsonl mit name, ref (Wortlaut), ref_format, hyp, sec, s.
+App (Abschnitte und Abgleich, Filter für englische Einwürfe). Schreibt corti_<modell>.jsonl mit name, ref (Wortlaut), ref_format, hyp, sec, s.
 Die Auswertung macht corti_auswerten.py.
 """
 import io
@@ -48,7 +48,7 @@ with open(work / f"corti_{label}.jsonl", "w", encoding="utf-8") as f:
         row = table.slice(i, 1).to_pylist()[0]
         audio = decode(row["audio"]["bytes"])
         start = time.time()
-        hyp = " ".join(t.model.recognize(c, sample_rate=16000) for c in engine.split_long(audio))
+        hyp = t.transcribe(audio)
         took = time.time() - start
         f.write(json.dumps({"name": row["id"], "ref": row["transcription"], "ref_format": row["transcription_formatted"],
                             "begriffe": row.get("medical_terms") or [], "hyp": hyp, "sec": round(len(audio) / 16000, 1),

@@ -25,6 +25,6 @@ with open(work / f"saetze_{label}.jsonl", "w", encoding="utf-8") as f:
     for i, ref in enumerate(refs):
         with wave.open(str(work / f"s{i + 1:04d}.wav")) as w:
             audio = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768
-        hyp = " ".join(t.model.recognize(c, sample_rate=16000) for c in engine.split_long(audio))
+        hyp = t.transcribe(audio)
         f.write(json.dumps({"ref": ref, "hyp": hyp, "sec": round(len(audio) / 16000, 2)}, ensure_ascii=False) + "\n")
 print("fertig", len(refs), flush=True)

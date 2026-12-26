@@ -224,7 +224,8 @@ DEFAULTS = {
     "llm_fix": False,             # Fachkorrektur: Hörfehler bei Fachbegriffen vom Sprachmodell vorschlagen lassen
     "vocabulary": [],             # eigene Begriffe: nur die richtige Schreibweise, erkannt wird am Klang
     "beam": 8,                    # Dekodieren mit so vielen Kandidaten und Wortschatz-Bonus (beam.py); 0 = einfach
-    "ahead": True,                # Diktat per Taste: fertige Äußerungen schon beim Sprechen erkennen (engine.Ahead)
+    "ahead": True,                # Diktat per Taste: fertige Abschnitte schon beim Sprechen erkennen (engine.Ahead)
+    "sections": True,             # deutsches Modell: ganze Abschnitte bis 20 s hören statt einzelner Äußerungen (engine.Sections)
     "learn_terms": True,          # Fachwörter aus den eigenen Diktaten in den Wortschatz aufnehmen (nur Lexikonwörter)
     "learned": [],                # gelernte Fachwörter (aus Diktaten und eingelesenen Texten)
     "mic_warm": False,            # Mikrofon dauerhaft offen halten: kein Startverzug, erste Silbe bleibt
