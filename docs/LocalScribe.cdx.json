@@ -2,14 +2,14 @@
  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
  "bomFormat": "CycloneDX",
  "specVersion": "1.7",
- "serialNumber": "urn:uuid:334bdd29-69fc-fba7-9410-d5168a762aaf",
+ "serialNumber": "urn:uuid:d699ee32-7ebf-cbff-a9bf-db5f124132c0",
  "version": 1,
  "metadata": {
   "component": {
    "type": "application",
    "bom-ref": "localscribe",
    "name": "LocalScribe",
-   "version": "2.7.0",
+   "version": "2.7.1",
    "licenses": [
     {
      "license": {

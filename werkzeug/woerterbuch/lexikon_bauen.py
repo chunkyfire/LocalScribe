@@ -4,6 +4,7 @@
 
 Geschützt ist jedes bekannte Wort (Worthäufigkeitslisten deutsch und englisch, Hunspell-Stämme), dessen
 Lautschlüssel mit dem eines Fachbegriffs zusammenfällt: „Lied“ wird nie zu „Lid“.
+Am Ende läuft alles durch aufraeumen.py: Gestrichenes (gestrichen.txt) fällt heraus, der Nachtrag (nachtrag.txt) kommt dazu.
 Dazu alle echten Wörter mit vier Buchstaben (kurz): Eigene Begriffe gelten schon ab dieser Länge, und ohne diesen Schutz
 würde aus „eine“ ein eingetragenes „Akne“ und aus „Herz“ nach einer Berichtigung überall „Hertz“. Nur diesen Teil neu
 bauen: python lexikon_bauen.py kurz <de index>
@@ -74,7 +75,6 @@ for index in sys.argv[2:4]:
         if len(w) >= 5 and w.isalpha():
             known.add(w)
 known.update(w.lower() for w in (work / "alle_woerter.txt").read_text(encoding="utf-8").split())
-protected = sorted(w for w in known if w not in terms and any(k in keys for k in fach.alternates(w)))
 out = ROOT / "diktat" / "fachlexikon.json"
 # ß: Das Modell schreibt mitunter „anschliessend“. Ersetzt wird nur, wenn es die ss-Form nicht gibt.
 from spylls.hunspell import Dictionary
@@ -91,6 +91,10 @@ import gzip
 with gzip.open(ROOT / "diktat" / "bekannt.txt.gz", "wt", encoding="utf-8") as f:
     f.write("\n".join(sorted(w for w in known if len(w) >= 5)))
 kern = [t for t in (pathlib.Path(__file__).with_name("kern.txt")).read_text(encoding="utf-8").split() if t.lower() in terms]
-out.write_text(json.dumps({"begriffe": [terms[low] for low in sorted(terms, key=lambda x: (-count[x], x))], "eszett": eszett, "kern": kern, "geschuetzt": protected,
-                           "kurz": sorted(short(hun) - set(terms))}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-print(len(eszett), "ß-Wörter,", len(terms), "Begriffe,", len(protected), "geschützte Wörter,", out.stat().st_size // 1024, "KB")
+# Aufräumen (gestrichen.txt, nachtrag.txt): derselbe Filter wie für die ausgelieferten Dateien. Dort entstehen auch die geschützten Wörter.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import aufraeumen
+data = aufraeumen.lexicon({"begriffe": [terms[low] for low in sorted(terms, key=lambda x: (-count[x], x))], "eszett": eszett, "kern": kern,
+                           "kurz": sorted(short(hun) - set(terms))}, known)
+out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+print(len(eszett), "ß-Wörter,", len(data["begriffe"]), "Begriffe,", len(data["geschuetzt"]), "geschützte Wörter,", out.stat().st_size // 1024, "KB")

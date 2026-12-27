@@ -168,7 +168,7 @@ Gepackt mit PyInstaller zu einem Ordner mit `LocalScribe.exe`; `build.ps1` strei
 | `diktat/klang.py` | Eingesprochene Wörter: Klangvorlagen anlegen und im Diktat wiederfinden |
 | `diktat/wortschatz.py` | Wortschatz dafür: Kernliste, Grundwortschatz, eigene Begriffe, gelernte Fachwörter |
 | `diktat/alltag.py` | Grundwortschatz außerhalb der Medizin-Kernliste (`grundwortschatz.json`, 635 Begriffe): Bonus beim Dekodieren, feste Schreibweise in der Nachbearbeitung |
-| `diktat/fach.py` | Fachbegriffe am Klang reparieren (Lexikon mit 39.600 Begriffen, Wirkstoffendungen) |
+| `diktat/fach.py` | Fachbegriffe am Klang reparieren (Lexikon mit 38.700 Begriffen, Wirkstoffendungen) |
 | `diktat/training.py` | Stimmtraining: Übungs- und Prüfsätze je Fachrichtung, Lernen aus vorgelesenen Sätzen und aus Aufnahmen mit Transkript, Wortfehler einer Messung |
 | `werkzeug/einsprechen/` | Kandidaten, Messung und Bau der Wortlisten für die Seite Einsprechen (`diktat/einsprechen.json`) |
 | `werkzeug/lesetexte/` | Quelltexte der Übungssätze je Fachrichtung und `bauen.py`, das sie prüft, ordnet und `diktat/lesetexte.json` schreibt |
@@ -494,7 +494,7 @@ lässt sich je Anbieter abschalten; für Server im eigenen Netz (localhost, priv
 
 Gemessen (`werkzeug/messen/schutz.py`, 19 erfundene Sätze mit 37 persönlichen Angaben): Regeln allein ersetzen 20,
 beide Stufen zusammen alle 37; Fachbegriffe wie Parkinson und Messwerte bleiben stehen. Elf Alltagssätze prüfen das
-Gegenteil: Pronomen, Abteilungen und Rollen bleiben stehen. Dazu 30 Ortsnamen in je zwei Sätzen: vor 2.5.0 blieben 28 von 60 lesbar, jetzt keiner. Das ist eine kleine
+Gegenteil: Pronomen, Abteilungen und Rollen bleiben stehen. Dazu 30 Ortsnamen in je zwei Sätzen: vor 2.5.0 blieben 28 von 60 lesbar, jetzt keiner. Bis 2.7.0 galt als Fachbegriff, was im Fachlexikon stand, auch Vornamen, Nachnamen und Orte, die aus Wikidata hineingeraten waren: Von 90 erfundenen Sätzen mit 30 solchen Namen blieben 56 lesbar, von 40 Sätzen mit 20 solchen Orten 38. Sie stehen nicht mehr im Lexikon, jetzt bleibt keiner lesbar; Namen, nach denen eine Krankheit heißt (Parkinson, Crohn, Hodgkin), bleiben als Fachbegriff stehen, auch wenn ein Mensch so heißt; das gilt für rund 1.200 Namensteile von Syndromen im Lexikon (Collins, Walker, Johnson). Das ist eine kleine
 Stichprobe. Was die Erkennung übersieht oder die Spracherkennung falsch schreibt, geht lesbar hinaus, und
 auch der ersetzte Text bleibt klinischer Text über eine Person (pseudonymisiert, nicht anonym). Das senkt das Risiko,
 ersetzt aber keine Vereinbarung zur Auftragsverarbeitung; ob klinischer Text an einen solchen Server gehen darf,
@@ -623,7 +623,10 @@ Prüfen:
 
 Messwerkzeuge liegen in `werkzeug/messen` (Wortfehlerrate an eigenen Diktaten, Corti Med-Dictate, GraSCCo,
 MultiMed; Sprechertrennung; Geschwindigkeit), das Werkzeug zum Kürzen des Modells in `werkzeug/modell`, der Bau
-des Lexikons in `werkzeug/woerterbuch`, die Versuche zum Nachtraining in `werkzeug/training`.
+des Lexikons in `werkzeug/woerterbuch`, die Versuche zum Nachtraining in `werkzeug/training`. Lexikon und
+Basiswörterbuch laufen bei jedem Bau durch `aufraeumen.py`: Was auf der Streichliste steht (`gestrichen.txt`), fehlt in
+beiden Dateien, was im Nachtrag steht (`nachtrag.txt`), kommt ins Lexikon; ein gestrichenes Wort, das die Klangsuche
+sonst zu einem Begriff verböge, wird geschützt. Zurückholen: Zeile aus der Streichliste löschen, `aufraeumen.py` starten.
 
 ## 11. Benchmark-Ergebnisse
 

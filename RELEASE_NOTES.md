@@ -1,3 +1,15 @@
+## LocalScribe 2.7.1
+
+- **Wörterbuch aufgeräumt.** Im Programm steht jetzt, was im Arztbrief, im Befund oder in der Übergabe gesagt wird. 2.237
+  Begriffe sind gestrichen: Moleküle und Zwischenprodukte aus der Forschung, Chemikalien, Wirkstoffe ohne Zulassung in
+  Deutschland, Bruchstücke aus Katalogbezeichnungen. 1.299 fehlende sind dazugekommen, darunter gängige Handelsnamen wie
+  Lasix, Tavor und Beloc. Gemessen an neun ärztlichen Diktaten: 14,3 auf 14,1 % falsche Wörter; an 240 erfundenen Sätzen 6,2
+  auf 6,0 %. Sieben Messsätze wurden besser, keiner schlechter. Fehlt dir ein gestrichenes Wort, trag es im Wörterbuch ein.
+- **Namen und Orte gelten nicht mehr als Fachbegriff.** Vornamen, Nachnamen und Orte waren mit der Wortquelle ins Lexikon
+  geraten. Was dort steht, bleibt beim Schutz vor dem Versand an ein Sprachmodell stehen. In erfundenen Sätzen blieben so 56 von
+  90 Namen und 38 von 40 Orten lesbar, jetzt keiner. Eigennamen, die ein Fachbegriff sind (Parkinson, Crohn), bleiben stehen;
+  heißt ein Mensch so, bleibt auch sein Name lesbar.
+
 ## LocalScribe 2.7.0
 
 - **Weniger Hörfehler.** LocalScribe hört jetzt zusammenhängende Abschnitte bis 20 Sekunden statt einzelner Satzstücke und

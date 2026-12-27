@@ -1,4 +1,5 @@
-"""Medizinisches Basiswörterbuch: korrigiert Fehlschreibungen, lässt Richtiges in Ruhe."""
+"""Medizinisches Basiswörterbuch: korrigiert Fehlschreibungen, lässt Richtiges in Ruhe. Dazu das aufgeräumte Lexikon:
+Gestrichenes fehlt, wird aber nie verbogen; gelernte und eigene Wörter der Nutzer bleiben."""
 import json
 import pathlib
 import sys
@@ -43,5 +44,51 @@ check("Beugungsformen, Schreibvarianten und Alltagswörter bleiben", engine.post
 check("Abschaltbar", engine.postprocess("Lipaase", dict(cfg, base_dictionary=False)) == "Lipaase")
 check("Gilt nicht für das mehrsprachige Modell", engine.postprocess("Lipaase", dict(cfg, model_choice="multi")) == "Lipaase")
 check("Eigenes Wörterbuch hat Vorrang", engine.postprocess("Lipaase", dict(cfg, dictionary={"Lipaase": "Lipase-Wert"})) == "Lipase-Wert")
+
+# ---- aufgeräumtes Wörterbuch (werkzeug/woerterbuch/aufraeumen.py): gestrichen.txt fällt heraus, nachtrag.txt kommt dazu
+import gzip
+import tempfile
+import types
+
+sys.modules.setdefault("sounddevice", types.ModuleType("sounddevice"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "werkzeug" / "woerterbuch"))
+import aufraeumen
+from diktat import fach, wortschatz
+
+lex = json.loads(fach.FILE.read_text(encoding="utf-8"))
+terms = {t.lower() for t in lex["begriffe"]}
+gone = aufraeumen.struck()
+stay = ("Kreatinkinase Laktatdehydrogenase Tranexamsäure Kaliumchlorid Ipratropiumbromid Azetabulumfraktur Neuromyelitis "
+        "Lasix Tavor Beloc Nierenersatztherapie Schockraum").split()
+away = "Adenosintriphosphatase Vinbarbital Trichlorfon Phenylquecksilber Chlorotrianisen Natriumhypochlorit Handerfrierung Fetusentwicklung Servelle".split()
+check("Was im Brief gesagt wird, steht im Lexikon", all(w.lower() in terms for w in stay), str([w for w in stay if w.lower() not in terms]))
+check("Forschungs-Chemie, fremde Wirkstoffe und Katalog-Bruchstücke stehen nicht mehr drin",
+      not any(w.lower() in terms or w.lower() in right for w in away), str([w for w in away if w.lower() in terms or w.lower() in right]))
+check("Gestrichenes fehlt in Lexikon, Kernliste und Basiswörterbuch",
+      not (set(gone) & terms) and not (set(gone) & {t.lower() for t in lex["kern"]}) and not (set(gone) & right))
+check("Die Kernliste steht ganz im Lexikon", all(t.lower() in terms for t in lex["kern"]))
+bent = [w for w, _ in gone.values() if fach.correct(w) != w or fach.correct(w.lower()) != w.lower()]
+check("Kein gestrichenes Wort wird verbogen, wenn es doch jemand diktiert", not bent, str(bent[:5]))
+known = set(gzip.open(fach.KNOWN, "rt", encoding="utf-8").read().split())
+check("Beide Dateien entsprechen dem Filter", aufraeumen.lexicon(lex, known) == lex and aufraeumen.base(data, lex["begriffe"]) == data)
+
+# gelernte und eigene Wörter der Nutzer bleiben, auch wenn ein Wort aus dem Lexikon gefallen ist
+config.DIR = pathlib.Path(tempfile.mkdtemp())
+config.FILE, config.LOG = config.DIR / "config.json", config.DIR / "diktat.log"
+mine = {"learned": ["Vinbarbital", "Natriumhypochlorit", "Furosemid"], "vocabulary": ["Chlorotrianisen", "Stationsname"],
+        "dictionary": {"Winbarbital": "Vinbarbital"}}
+config.FILE.write_text(json.dumps(mine, ensure_ascii=False), encoding="utf-8")
+user = config.load()
+check("Gelernte und eigene Wörter überstehen das Laden", all(user[k] == v for k, v in mine.items()), str({k: user.get(k) for k in mine}))
+config.save(user)
+again = config.load()
+check("… und das Speichern", all(again[k] == v for k, v in mine.items()), str({k: again.get(k) for k in mine}))
+bonus = wortschatz.terms(user)
+check("Sie behalten den Bonus beim Erkennen", all(w in bonus for w in mine["learned"] + mine["vocabulary"]))
+wortschatz.grow(user, "Die Patientin hat eine Sonnenurtikaria und bekommt Furosemid und Natriumhypochlorit.")
+check("Lernen aus Texten löscht nichts und nimmt Gestrichenes nicht neu auf",
+      user["learned"][:3] == mine["learned"] and user["learned"][3:] == ["Sonnenurtikaria"] and user["learned"].count("Natriumhypochlorit") == 1, str(user["learned"]))
+said = engine.postprocess("Wir geben Vinbarbital, Chlorotrianisen und Winbarbital.", dict(cfg, vocabulary=user["vocabulary"], dictionary=user["dictionary"]))
+check("Im Diktat bleiben sie stehen, das eigene Wörterbuch gilt", said == "Wir geben Vinbarbital, Chlorotrianisen und Vinbarbital.", said)
 print("FEHLER:" if failed else "ALLES OK", failed or "")
 sys.exit(1 if failed else 0)

@@ -962,3 +962,120 @@ Erkennung auf das einfache Dekodieren zurück; Wortschatz und Klangvorlagen blie
 kostete das rund zwei Prozentpunkte (15,2 statt 13,3 %).
 
 Nicht gemessen: Dialekt, laute Umgebung, eine einzelne Stimme über Wochen.
+
+## Wörterbuch aufgeräumt (27.12.2026): eingebaut
+
+Regel: Im Programm steht, was im Arztbrief, im Befund oder in der Übergabe gesagt wird, also Diagnosen, Symptome, Befunde,
+Prozeduren, Anatomie, übliche Laborwerte, Wirkstoffe und Handelsnamen, die in Deutschland verordnet werden. Heraus kommen
+Moleküle, Enzym-Unterformen und Zwischenprodukte aus der Forschung, Chemikalien und Reagenzien, Wirkstoffe ohne Zulassung
+in Deutschland, Bruchstücke aus Katalogbezeichnungen sowie Vornamen, Nachnamen, Orte, Tiere und Pflanzen.
+
+Eingeordnet wurden alle 40.188 Wörter aus Lexikon, Basiswörterbuch, Kernliste und Einsprech-Listen: drei günstige
+Sprachmodelle je Wort, ein stärkeres als Schiedsrichter für alles mit mindestens zwei Stimmen für „raus“; gestrichen ist
+nur, was beide Stufen streichen, und jedes gestrichene Wort wurde danach einmal gelesen. Welche Wirkstoffe in Deutschland
+zugelassen sind, sagen die öffentlichen Listen der EMA (Article 57, Stand 09.12.2026; zentral zugelassene Arzneimittel,
+Stand 27.12.2026); deutsche und englische Namen verbindet Wikidata über den ATC-Code. Von 2.177 Lexikonwörtern mit
+ATC-Code sind 1.272 in Deutschland zugelassen.
+
+| | vorher (2.7.0) | nachher |
+|---|---|---|
+| Fachlexikon, Begriffe | 39.619 | 38.681 (2.237 gestrichen, 1.299 ergänzt) |
+| Basiswörterbuch, Begriffe / Fehlschreibungen | 4.946 / 15.992 | 4.277 / 13.610 |
+| Kernliste, Einsprech-Listen, Lesetexte | | unverändert |
+| beide Dateien zusammen | 1.267 KB | 1.205 KB |
+
+Gestrichen (`werkzeug/woerterbuch/gestrichen.txt`): Wirkstoff ohne deutsche Zulassung 522, Bruchstück oder Kunstwort 451,
+Ort, Name, Tier, Pflanze 535, Biochemie 342, Chemikalie 246, englische Form oder Fehlschreibung 148. Unter den Namen
+sind 154 häufige Nach- und Vornamen, die nur als Teil seltener Syndromnamen im Lexikon standen (Rodriguez, Schulz, Graham).
+Eigennamen, die als Fachbegriff gesagt werden, bleiben. Ergänzt
+(`nachtrag.txt`): Lasix, Tavor, Beloc, Nierenersatztherapie und Schockraum, 332 gemessen schwere Begriffe, die nicht im
+Lexikon standen, 412 gängige Handelsnamen und 550 Wörter aus Arztbriefen und den Lesetexten.
+
+Gemessen an demselben erkannten Rohtext, nur die Nachbearbeitung mit altem und neuem Wörterbuch (`corti_auswerten.py`,
+`training.plain`, `eigene.py`):
+
+| | Wortfehler vorher | nachher | Fachbegriffe richtig vorher | nachher |
+|---|---|---|---|---|
+| Corti, 9 ärztliche Diktate (3.069 Wörter) | 14,27 % | 14,08 % | 336 von 488 | 338 von 488 |
+| 240 erfundene Sätze, vier Stimmen | 6,19 % | 6,03 % | 577 von 684 | 581 von 684 |
+| davon 180 Kontrollsätze | 7,58 % | 7,37 % | 417 von 513 | 421 von 513 |
+| fünf eigene Diktate | 9,22 % | 9,22 % | | |
+
+Sieben Ausgaben sind anders, alle besser, keine schlechter; sie kommen aus dem Nachtrag (Deziliter, Pulmonalvenenisolation,
+Appendikolith, Wandverdickung, Verweildauer, Videolaryngoskop, Narkoseeinleitung). Ein gestrichenes Wort wird nicht zu einem
+Lexikonwort verbogen: 69 gestrichene Wörter, bei denen die Klangsuche das täte, sind geschützt (`geschuetzt`).
+
+Schutz vor dem Versand, erfundene Sätze am echten Erkennungsmodell: Was im Lexikon steht, gilt dort als Fachbegriff und
+bleibt stehen. Das traf auch Vornamen, Nachnamen und Orte, die aus Wikidata hineingeraten waren.
+
+| | lesbar mit Lexikon 2.7.0 | nachher |
+|---|---|---|
+| 30 solche Namen in je drei Sätzen | 56 von 90 | 0 von 90 |
+| 20 solche Orte in je zwei Sätzen | 38 von 40 | 0 von 40 |
+| 64 häufige Vornamen in je drei Sätzen | 11 von 192 | 0 von 192 |
+
+Namen, nach denen eine Krankheit heißt (Parkinson, Crohn, Hodgkin, Cushing), bleiben als Fachbegriff stehen, auch wenn
+ein Mensch so heißt. Im Lexikon stehen 1.167 solche Namensteile (Collins, Walker, Johnson, Thompson); in drei erfundenen
+Sätzen, in denen das Wort für eine Person steht, bleiben 2.590 von 3.501 lesbar. Offen ist, ob der Schutz einen
+Fachbegriff nur im medizinischen Zusammenhang stehen lässt.
+
+Folge: Ein gestrichenes Wort lernt die App nicht mehr von selbst aus Texten und Diktaten; wer es braucht, trägt es im
+Wörterbuch ein oder spricht es ein. Nicht geprüft: ein Neubau des Lexikons aus Wikidata von Grund auf (die Rohdaten liegen
+nicht mehr vor; der Filter am Ende des Baus ist derselbe).
+
+## Kernliste für alle Fächer (27.12.2026): gemessen, nicht eingebaut
+
+Die Kernliste (820 Einträge mit Bonus beim Dekodieren, 787 verschiedene Wörter) ist um Notaufnahme, Innere Medizin und Nephrologie gebaut. Geprüft
+wurde, ob eine größere Liste aus allen Fächern fremden Fächern hilft. Bedingung für den Einbau: Fachbegriffe an den
+Corti-Diktaten mindestens 3 Punkte häufiger richtig, Kontrollsätze und eigene Diktate nicht schlechter, Rechenzeit je Satz
+höchstens 0,1 s mehr.
+
+Kandidaten: die 1.501 gemessenen Wörter der Einsprech-Listen und die 4.000 häufigsten noch nicht gemessenen Begriffe des
+aufgeräumten Lexikons, jedes einmal von fünf künstlichen Stimmen gesprochen (`werkzeug/einsprechen/messen.py`). Von den
+4.000 neuen schreibt die App 2.584 bei mindestens einer Stimme falsch, 880 bei der Mehrheit, 216 bei allen fünf; je Stimme
+19 bis 49 % falsch.
+
+Wo alle fünf Stimmen ein Wort verfehlen, liegt es oft an der Stimme. Stichprobe von 45 solchen Wörtern, Lautschrift der
+Stimmen gelesen: 23 spricht die Stimme falsch (Ischämie mit „sch“, Diurese, Parese und Diarrhoe falsch betont, Aortenklappe wie
+„Artenklappe“), 6 sind Gleichklang oder Schreibvariante (Vordere und fordere, Äthanol und Ethanol, Schultz und Schulz), 3 sind
+leicht falsch betont. 13 spricht sie richtig, und die App schreibt sie trotzdem falsch (Karzinom wird Calcium, Struma wird
+Stroma, Milzhilus, Blinddarmentzündung).
+
+Häufigkeit im Arztbrief je Million Wörter, das Höchste aus fünf Schätzungen: gezählt in GraSCCo (62 Texte, 28.800 Wörter)
+und den Lesetexten der App (11.100 Wörter), je Text höchstens zweimal; Fälle je ICD-Viersteller (Destatis, Diagnosen der
+Krankenhauspatienten 2025, 18,2 Millionen Fälle; Namen der Codes aus Wikidata, sie decken 82 % der Fälle); Prozeduren je
+OPS-Viersteller (Destatis, Operationen und Prozeduren 2025, 65,9 Millionen); für Arzneien die Zahl der in Deutschland
+zugelassenen Präparate je Wirkstoff (EMA, Article 57) als Ersatz, weil es Verordnungszahlen je Wirkstoff nicht als freie
+Tabelle gibt; sonst die allgemeine Worthäufigkeit (`wordfreq`) mal 4,8, höchstens knapp ein Vorkommen in den gezählten
+Texten. Kein Text aus Diktaten, kein Corti. Rang: Häufigkeit mal gemessene Fehlerquote; 3.526 Kandidaten haben einen Rang,
+die ersten 500 tragen 52 % der erwarteten Fehler, 1.000 tragen 72 %, 2.000 tragen 92 %.
+
+Gemessen auf dem Weg der App, dieselben Reihen wie beim Aufräumen des Wörterbuchs (Wortfehler in Prozent, in Klammern
+Fehler; Fachbegriffe: richtig von 488 markierten):
+
+| Kernliste | Corti, Wortfehler | Corti, Fachbegriffe | 180 Kontrollsätze | fünf eigene Diktate | Rechenzeit je Satz |
+|---|---|---|---|---|---|
+| wie bisher | 14,08 (432) | 338, 69,3 % | 7,37 (141) | 9,22 (38) | 0,198 s |
+| + 500 nach Rang | 13,98 (429) | 336, 68,9 % | 7,37 (141) | 9,22 (38) | 0,198 s |
+| + 1.000 nach Rang | 13,95 (428) | 339, 69,5 % | 7,63 (146) | 9,22 (38) | 0,201 s |
+| + 2.000 nach Rang | 14,34 (440) | 337, 69,1 % | 7,63 (146) | 9,95 (41) | 0,200 s |
+| + 1.000, nur was mindestens zwei Stimmen verfehlen | 13,85 (425) | 340, 69,7 % | 7,58 (145) | 9,71 (40) | 0,200 s |
+| + 841 gemessen schwere Wörter ohne Blick auf die Häufigkeit | 14,21 (436) | 340, 69,7 % | 7,58 (145) | 9,22 (38) | 0,200 s |
+
+Ergebnis: Die Fachbegriffe ändern sich um höchstens 0,4 Punkte, gefordert waren 3. Ab 1.000 Wörtern werden die
+Kontrollsätze schlechter, mit 2.000 auch die eigenen Diktate. Die Rechenzeit bleibt gleich. Nicht eingebaut.
+
+Warum es nicht reicht: Der Bonus ändert viele Stellen in beide Richtungen. Er repariert „mesinterialen“ zu „mesenterialen“
+und macht aus „Stakeholdern“ „starke Holdern“, aus „Narkoseeinleitung“ „Narkosen-Leitung“. Und die Liste trifft die Texte
+kaum: Von 601 Wörtern der markierten Corti-Begriffe stehen 68 in der Kernliste und 146 in der Kernliste mit 2.000 Zusätzen;
+von den 184 nicht erkannten sind es 10 und 23. 131 der nicht erkannten stehen nicht im Lexikon der App, meist lange
+Zusammensetzungen. Was hilft, steht weiter oben: der Wortschatz aus den Texten, die jemand wirklich diktiert.
+
+Gelernter Wortschatz und Wörter ab Werk: Die Grenze von 4.000 gilt nur für gelernte Wörter, die Kernliste zählt nicht mit
+und verdrängt nichts. Mit 4.000 häufigen Lexikonwörtern als gelerntem Wortschatz, die in keinem der Texte vorkamen, wird
+alles schlechter (Corti 15,31 %, Fachbegriffe 326; Kontrollsätze 7,94 %; eigene Diktate 9,71 %); 2.000 Wörter ab Werk dazu
+ändern daran nichts (15,28 %, 327; 7,94 %; 9,95 %).
+
+Einsprech-Listen: Nach der Regel fällt kein Wort heraus. Auf das Häufige gekürzt sind sie nicht: Die Schätzung trägt für
+einzelne Fachwörter nicht. 375 der 895 Einträge kommen in den Quellen praktisch nicht vor (unter einem Vorkommen je Million
+Wörter), darunter Bradykardie, Atelektase und Hüftendoprothese.

@@ -160,6 +160,9 @@ for v, ts in variants.items():
     result[next(iter(ts))].append(v)
     stats[source[v]] += 1
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import aufraeumen                               # gestrichene Begriffe (gestrichen.txt) bekommen keine Einträge
+result = aufraeumen.base(result, aufraeumen.added())
 OUT.write_text(json.dumps({t: sorted(vs) for t, vs in sorted(result.items())}, ensure_ascii=False, separators=(",", ":")),
                encoding="utf-8")
 print(dict(stats), "| Begriffe mit Einträgen:", len(result), "| Datei:", OUT.stat().st_size // 1024, "KB")

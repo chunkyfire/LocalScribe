@@ -137,7 +137,7 @@ beendet sie nicht; sie bleibt im Infobereich (Rechtsklick → Beenden).
 - **Wörterbuch** – falsch Erkanntes automatisch ersetzen. Mit **Hinzufügen** und nur der rechten Spalte reicht die richtige Schreibweise
   (RIVA, Trimbow, ein Name): Was ähnlich klingt und kein echtes Wort ist, wird so geschrieben.
   Mitgeliefert ist ein **medizinisches Basiswörterbuch** (abschaltbar): Fehlschreibungen von rund
-  5 900 Wirkstoffen, Diagnosen, anatomischen und klinischen Begriffen. Siehe unten.
+  4 300 Wirkstoffen, Diagnosen, anatomischen und klinischen Begriffen. Siehe unten.
 - **Einsprechen** – schwere Wörter einmal vorlesen, in Runden zu 20 Wörtern, etwa zwei Minuten. Fachrichtung wählen, Knopf
   oder Leertaste halten, den angezeigten Satz vorlesen („Das Wort lautet Rocuronium“). Was die App schon kann, hakt sie nur
   ab; das andere bevorzugt sie ab dann und erkennt es an deiner Aussprache wieder. Echte Wörter, Zahlen und Einheiten
@@ -290,6 +290,14 @@ dem deutschen Modell und nach dem eigenen Wörterbuch. Entstanden ist es so (`we
    Worthäufigkeitslisten in acht Sprachen), kein anderer Fachbegriff ist, sich nur in mehr als der
    c/k/z-Schreibung unterscheidet und zu genau einem Begriff passt.
 
+5. Aufgeräumt: Im Programm steht, was im Arztbrief, im Befund oder in der Übergabe gesagt wird. Moleküle und
+   Zwischenprodukte aus der Forschung, Chemikalien, Wirkstoffe ohne Zulassung in Deutschland, Bruchstücke aus
+   Katalogbezeichnungen sowie Vornamen, Nachnamen und Orte, die kein Fachbegriff sind, stehen auf einer Streichliste
+   (`werkzeug/woerterbuch/gestrichen.txt`, 2 244 Wörter) und fehlen in Lexikon und Basiswörterbuch. Was fehlte, steht
+   im Nachtrag (`nachtrag.txt`, 1 299 Wörter: gemessen schwere Begriffe, gängige Handelsnamen, Wörter aus Arztbriefen).
+   Welche Wirkstoffe zugelassen sind, sagen die öffentlichen Listen der EMA. Jeder Neubau läuft durch denselben Filter
+   (`aufraeumen.py`).
+
 Grenzen: Die Fehlschreibungen stammen von einer synthetischen Stimme, nicht von echten Sprechern.
 Seltene Eigennamen, die zufällig einer Fehlschreibung gleichen, würden ersetzt.
 
@@ -305,7 +313,7 @@ großes allgemeines Lexikon verschlechtert die Erkennung.
 ## Fachbegriffe am Klang erkennen
 
 Zusätzlich zur Liste bekannter Fehlschreibungen prüft die App jedes unbekannte Wort ab sechs
-Buchstaben gegen ein Fachlexikon mit rund 39 000 Begriffen (ICD-10-GM, Wikidata, Kernliste). Verglichen
+Buchstaben gegen ein Fachlexikon mit rund 39 000 Begriffen (ICD-10-GM, Wikidata, Kernliste, Nachtrag). Verglichen
 wird ein Lautschlüssel: „Tachükardie“, „Flegmone“ und „Kolezüstitis“ klingen wie Tachykardie,
 Phlegmone und Cholezystitis und werden so geschrieben. Bekannte Wörter, Beugungsformen
 (Pankreatitiden) und Schreibvarianten mit c, k oder z (Processus/Prozessus) bleiben unberührt.
